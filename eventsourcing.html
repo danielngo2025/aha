@@ -1,0 +1,212 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Event Sourcing · Aha Lab</title>
+<meta name="description" content="Event sourcing, made visual — run a bank account as an append-only log of events, rebuild its balance by replaying them, time-travel to any past state, and answer questions a normal table already forgot.">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>📜</text></svg>">
+<style>
+  canvas{width:100%;background:#f5f5f5;border:1px solid var(--line);border-radius:12px;display:block}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);margin-top:12px}
+  .fld input[type=range]{width:100%;accent-color:var(--accent)}
+  .fld b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+  .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px}
+  .side{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel)}
+  .side h3{margin:0 0 6px;font-size:15px}
+  .store{font:12px/1.7 var(--font-mono);background:var(--panel2);border-radius:8px;padding:6px 0;max-height:260px;overflow:auto}
+  .store div{padding:0 10px;cursor:pointer;white-space:nowrap;border-left:3px solid transparent}
+  .store div:hover{background:var(--hover)}
+  .store .future{opacity:.35} .store .cur{border-left-color:var(--accent);background:var(--selected)}
+  .store .snap{color:var(--muted);font-style:italic;cursor:default}
+  .row{font:13px var(--font-mono);background:var(--panel2);border-radius:8px;padding:8px 10px}
+  .big{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;margin:4px 0}
+  .rej{font-size:12px;color:var(--bad);min-height:18px;margin-top:6px}
+  table.q{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+  table.q td{padding:6px 8px;border-bottom:1px solid var(--line)} table.q td:not(:first-child){font-variant-numeric:tabular-nums}
+  .no{color:var(--faint)}
+  .hintbox{background:linear-gradient(180deg,#e3f2fd,#ffffff);border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-top:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:4px}
+  .qc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .qc b{color:var(--ink)} .qc p{margin:4px 0 0;color:var(--muted);font-size:13px}
+</style>
+
+<div id="site-nav"></div>
+
+<main class="page">
+  <h1>📜 Event Sourcing — store what happened, not just where you ended up</h1>
+  <p class="lede">A normal database keeps the <b>current state</b>: <code>UPDATE accounts SET balance = 120</code>
+    overwrites whatever was there, and how you got to 120 is gone. <b>Event sourcing</b> stores every change as an
+    immutable event appended to a log: <code>AccountOpened</code>, <code>MoneyDeposited</code>,
+    <code>MoneyWithdrawn</code>. The current state isn't stored at all; it's <em>computed</em> by replaying the events
+    from the start. Use the account below, then drag the replay slider back in time.</p>
+
+  <div class="card">
+    <div class="bar">
+      <button data-cmd="dep50" class="primary">＋ Deposit $50</button>
+      <button data-cmd="dep200">＋ Deposit $200</button>
+      <button data-cmd="wd80">－ Withdraw $80</button>
+      <button data-cmd="wd500">－ Withdraw $500</button>
+      <button data-cmd="rev">↩ Reverse last deposit</button>
+      <button id="reset">↺ Reset</button>
+    </div>
+    <div class="rej" id="rej"></div>
+    <canvas id="chart" width="720" height="170"></canvas>
+    <label class="fld">Replay events #1 … <b id="nv"></b><input type="range" id="n" min="1" max="4" step="1" value="4"></label>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="snap"> Save a snapshot every 5 events</label>
+    <div class="duo">
+      <div class="side"><h3>📜 Event store (append-only)</h3><div class="store" id="store"></div></div>
+      <div class="side">
+        <h3>🔄 State rebuilt by replay</h3>
+        <div class="big" id="bal"></div>
+        <div class="muted" style="font-size:12px" id="cost"></div>
+        <h3 style="margin-top:14px">🗄️ The same account as a CRUD row</h3>
+        <div class="row" id="crud"></div>
+      </div>
+    </div>
+    <table class="q"><tbody id="q"></tbody></table>
+    <div class="hintbox" id="hint"></div>
+  </div>
+
+  <h2>How it works</h2>
+  <div class="card">
+    <div class="cards">
+      <div class="qc"><b>Commands vs events</b><p>A command (<em>withdraw $500</em>) is a request that can be rejected. Only once it passes the checks is an event (<code>MoneyWithdrawn</code>) appended. Events are facts in the past tense; they are never edited or deleted.</p></div>
+      <div class="qc"><b>Fixing mistakes</b><p>You can't change history, so a mistake is corrected with a new event, such as <code>DepositReversed</code>, the way an accountant adds a correcting ledger entry instead of erasing the original line.</p></div>
+      <div class="qc"><b>Snapshots</b><p>Replaying thousands of events on every load gets slow. A snapshot saves the state at some event number, so rebuilding only replays the events since then. The snapshot is a cache; the log stays the source of truth.</p></div>
+      <div class="qc"><b>The costs</b><p>Changing an event's shape later means versioning or "upcasting" old events. Querying "all accounts over $1,000" needs a separate read model (see CQRS). Deleting personal data from an immutable log takes extra design. Tools: EventStoreDB, Axon, Kafka.</p></div>
+    </div>
+  </div>
+
+  <footer class="site-foot">
+    <span class="views" data-count-path="self" style="visibility:hidden"></span>
+  </footer>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var SNAP_EVERY = 5, events, follow, crudUpdated;
+
+  function apply(bal, e) {
+    if (e.type === "MoneyDeposited") return bal + e.amt;
+    if (e.type === "MoneyWithdrawn" || e.type === "DepositReversed") return bal - e.amt;
+    return bal;
+  }
+  function replay(n) { // state after the first n events, plus how many events were read
+    var snap = document.getElementById("snap").checked, start = 0, bal = 0;
+    if (snap) { start = Math.floor(n / SNAP_EVERY) * SNAP_EVERY; for (var i = 0; i < start; i++) bal = apply(bal, events[i]); }
+    for (var k = start; k < n; k++) bal = apply(bal, events[k]);
+    return { bal: bal, read: n - start, from: start };
+  }
+  function balance() { return replay(events.length).bal; }
+  function append(type, amt) { events.push({ type: type, amt: amt, t: events.length ? events[events.length - 1].t + 1 + Math.floor(Math.random() * 3) : 0 }); crudUpdated = events.length; }
+
+  function reset() {
+    events = []; follow = true;
+    append("AccountOpened", 0); append("MoneyDeposited", 100); append("MoneyWithdrawn", 30); append("MoneyDeposited", 50);
+    render();
+  }
+
+  function command(c) {
+    var msg = "";
+    if (c === "dep50") append("MoneyDeposited", 50);
+    else if (c === "dep200") append("MoneyDeposited", 200);
+    else if (c === "wd80" || c === "wd500") {
+      var amt = c === "wd80" ? 80 : 500;
+      if (balance() < amt) { msg = "⛔ Command rejected: withdraw $" + amt + " with only $" + balance() + ". No event was stored."; }
+      else append("MoneyWithdrawn", amt);
+    } else if (c === "rev") {
+      var reversed = {}, last = -1;
+      events.forEach(function (e, i) { if (e.type === "DepositReversed") reversed[e.of] = true; });
+      for (var i = events.length - 1; i >= 0; i--) if (events[i].type === "MoneyDeposited" && !reversed[i]) { last = i; break; }
+      if (last < 0) msg = "⛔ No deposit left to reverse.";
+      else if (balance() < events[last].amt) msg = "⛔ Command rejected: reversing $" + events[last].amt + " would overdraw the account.";
+      else { append("DepositReversed", events[last].amt); events[events.length - 1].of = last; }
+    }
+    document.getElementById("rej").textContent = msg;
+    if (follow) document.getElementById("n").value = events.length;
+    render();
+  }
+
+  function money(v) { return "$" + v.toLocaleString(); }
+  function label(e, i) {
+    var body = e.type === "AccountOpened" ? "{ owner: \"Ana\" }" : e.type === "DepositReversed" ? "{ amount: " + e.amt + ", of: #" + (e.of + 1) + " }" : "{ amount: " + e.amt + " }";
+    return "#" + (i + 1) + "  " + ("t+" + e.t + "s").padEnd(7) + e.type.padEnd(16) + body;
+  }
+
+  var ch = document.getElementById("chart"), cx = ch.getContext("2d");
+  function chart(n) {
+    var L = 50, T = 14, PW = ch.width - 66, PH = ch.height - 40, pts = [], b = 0, max = 1;
+    events.forEach(function (e) { b = apply(b, e); pts.push(b); max = Math.max(max, b); });
+    max = Math.ceil(max / 100) * 100;
+    function X(i) { return L + (events.length > 1 ? i / (events.length - 1) : 0.5) * PW; }
+    function Y(v) { return T + PH - v / max * PH; }
+    cx.clearRect(0, 0, ch.width, ch.height);
+    cx.strokeStyle = "#e0e0e0"; cx.lineWidth = 1; cx.strokeRect(L, T, PW, PH);
+    cx.fillStyle = "#757575"; cx.font = "11px system-ui"; cx.textAlign = "right";
+    [0, max / 2, max].forEach(function (v) { cx.fillText(money(v), L - 6, Y(v) + 4); });
+    cx.textAlign = "center"; cx.fillText("balance after each event · drag the slider to replay to any point", L + PW / 2, ch.height - 6);
+    cx.strokeStyle = "#1976d2"; cx.lineWidth = 2.5; cx.beginPath();
+    pts.forEach(function (v, i) { if (!i) cx.moveTo(X(i), Y(v)); else { cx.lineTo(X(i), Y(pts[i - 1])); cx.lineTo(X(i), Y(v)); } });
+    cx.stroke();
+    if (n < events.length) { cx.fillStyle = "rgba(245,245,245,.75)"; cx.fillRect(X(n - 1) + 1, T, L + PW - X(n - 1) - 1, PH); }
+    cx.fillStyle = "#1976d2"; cx.beginPath(); cx.arc(X(n - 1), Y(pts[n - 1]), 6, 0, 7); cx.fill();
+  }
+
+  function questions(n) {
+    var ev = events.slice(0, n), deps = ev.filter(function (e) { return e.type === "MoneyDeposited"; });
+    var wds = ev.filter(function (e) { return e.type === "MoneyWithdrawn"; });
+    var rows = [
+      ["Total ever deposited", money(deps.reduce(function (s, e) { return s + e.amt; }, 0))],
+      ["Largest single withdrawal", wds.length ? money(Math.max.apply(null, wds.map(function (e) { return e.amt; }))) : "none yet"],
+      ["Deposits later reversed", ev.filter(function (e) { return e.type === "DepositReversed"; }).length],
+      ["Balance before the most recent change", n > 1 ? money(replay(n - 1).bal) : "—"],
+    ];
+    document.getElementById("q").innerHTML = "<tr><td><b>Questions about the past</b></td><td><b>📜 Events</b></td><td><b>🗄️ CRUD row</b></td></tr>" +
+      rows.map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td><td class=\"no\">can't tell, history overwritten</td></tr>"; }).join("");
+  }
+
+  function render() {
+    var nEl = document.getElementById("n");
+    nEl.max = events.length; var n = Math.min(+nEl.value || events.length, events.length);
+    follow = n === events.length;
+    document.getElementById("nv").textContent = "#" + n + (follow ? " (latest)" : " of " + events.length);
+    var snap = document.getElementById("snap").checked, html = "";
+    events.forEach(function (e, i) {
+      if (snap && i && i % SNAP_EVERY === 0) html += "<div class=\"snap\">📸 snapshot: balance " + money(replay(i).bal) + " after #" + i + "</div>";
+      html += "<div data-i=\"" + (i + 1) + "\" class=\"" + (i >= n ? "future" : i === n - 1 ? "cur" : "") + "\">" + label(e, i).replace(/ /g, "&nbsp;") + "</div>";
+    });
+    var store = document.getElementById("store"), atBottom = store.scrollTop + store.clientHeight >= store.scrollHeight - 4;
+    store.innerHTML = html;
+    if (follow && atBottom) store.scrollTop = store.scrollHeight;
+    var r = replay(n);
+    document.getElementById("bal").textContent = money(r.bal);
+    document.getElementById("cost").textContent = (follow ? "Current balance" : "Balance as of event #" + n) + ": replayed " + r.read + " event" + (r.read === 1 ? "" : "s") + (r.from ? " on top of the snapshot after #" + r.from : " from the beginning") + ".";
+    document.getElementById("crud").innerHTML = "accounts ⟶ { id: 42, owner: \"Ana\", balance: " + balance() + ", version: " + crudUpdated + " }";
+    chart(n); questions(n); hint(n);
+  }
+
+  function hint(n) {
+    var h;
+    if (n < events.length) h = "📜 You're looking at the account as it was after event #" + n + ". Nothing was stored for that moment; it was rebuilt by replaying the first " + n + " events. A CRUD table can only show you today.";
+    else if (document.getElementById("rej").textContent.indexOf("rejected") >= 0) h = "📜 Rejected commands never reach the log. Only facts that actually happened are stored.";
+    else if (events.length >= 12 && !document.getElementById("snap").checked) h = "📜 Every reload now replays " + events.length + " events. Tick <b>Save a snapshot every 5 events</b> and watch the replay count drop.";
+    else if (events.some(function (e) { return e.type === "DepositReversed"; })) h = "📜 The reversed deposit is still in the log, followed by a <code>DepositReversed</code> event. The audit trail shows both the mistake and the fix.";
+    else h = "📜 Make a few deposits and withdrawals, try to overdraw, then drag the replay slider back. Click any event to jump to it.";
+    document.getElementById("hint").innerHTML = h;
+  }
+
+  document.querySelectorAll("[data-cmd]").forEach(function (b) { b.onclick = function () { command(b.getAttribute("data-cmd")); }; });
+  document.getElementById("store").addEventListener("click", function (e) {
+    var d = e.target.closest("[data-i]"); if (!d) return;
+    document.getElementById("n").value = d.getAttribute("data-i"); render();
+  });
+  document.getElementById("n").addEventListener("input", render);
+  document.getElementById("snap").addEventListener("change", render);
+  document.getElementById("reset").onclick = function () { document.getElementById("rej").textContent = ""; reset(); document.getElementById("n").value = events.length; render(); };
+  reset();
+})();
+</script>
