@@ -1,0 +1,239 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CQRS · Aha Lab</title>
+<meta name="description" content="CQRS, made visual — send commands to a normalized write model and queries to a denormalized read model kept in sync by events, then catch the read side serving stale data during the projection lag.">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🔀</text></svg>">
+<style>
+  canvas{width:100%;background:#f5f5f5;border:1px solid var(--line);border-radius:12px;display:block}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  .lbl{font-size:13px;color:var(--muted)}
+  .seg button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);margin-top:12px}
+  .fld input[type=range]{width:100%;accent-color:var(--accent)}
+  .fld b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px}
+  .side{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel);min-width:0}
+  .side h3{margin:0 0 6px;font-size:15px}
+  .tbl{font:11.5px/1.6 var(--font-mono);background:var(--panel2);border-radius:8px;padding:6px 10px;margin-top:6px;overflow-x:auto;white-space:pre}
+  .tbl .t{color:var(--muted)} .tbl .new{background:rgba(46,125,50,.14)}
+  .msg{font-size:12px;min-height:18px;margin-top:6px}
+  .res{margin-top:10px;font-size:13px}
+  .stale{color:var(--bad)}
+  .hintbox{background:linear-gradient(180deg,#e3f2fd,#ffffff);border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-top:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:4px}
+  .qc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .qc b{color:var(--ink)} .qc p{margin:4px 0 0;color:var(--muted);font-size:13px}
+</style>
+
+<div id="site-nav"></div>
+
+<main class="page">
+  <h1>🔀 CQRS — one model for writing, another for reading</h1>
+  <p class="lede">The shape that keeps writes safe (normalized tables, each fact stored once, with constraints) is
+    not the shape that makes reads fast (one pre-joined row per screen). <b>Command Query Responsibility
+    Segregation</b> stops forcing one model to do both. <b>Commands</b> such as <code>PlaceOrder</code> go to the
+    write model, which validates them and emits events. A <b>projector</b> listens to those events and updates a
+    separate, denormalized <b>read model</b> that <b>queries</b> such as <code>GetOrderHistory</code> read with a
+    single lookup. The catch is that the read model is updated <em>after</em> the write. Watch for stale reads.</p>
+
+  <div class="card">
+    <div class="bar">
+      <span class="lbl">Customer:</span><span class="seg" id="who"></span>
+    </div>
+    <div class="bar">
+      <span class="lbl">Commands:</span>
+      <button data-buy="1">🫖 Order kettle</button><button data-buy="2">💡 Order lamp</button><button data-buy="3">☕ Order mug</button>
+      <button id="move">🏠 Change address</button>
+    </div>
+    <div class="bar">
+      <span class="lbl">Queries:</span>
+      <button id="q-read" class="primary">⚡ Order history (read model)</button>
+      <button id="q-write">🐢 Order history (JOIN write tables)</button>
+    </div>
+    <canvas id="cv" width="720" height="210"></canvas>
+    <label class="fld">Projection lag = <b id="lv"></b><input type="range" id="lag" min="0" max="5" step="0.5" value="2"></label>
+    <div class="msg" id="msg"></div>
+    <div class="duo">
+      <div class="side"><h3>✍️ Write model (normalized)</h3><div class="tbl" id="wdb"></div></div>
+      <div class="side"><h3>📖 Read model: order_history_view</h3><div class="tbl" id="rdb"></div></div>
+    </div>
+    <div class="res" id="res"></div>
+    <div class="hintbox" id="hint"></div>
+  </div>
+
+  <h2>How it works</h2>
+  <div class="card">
+    <div class="cards">
+      <div class="qc"><b>Commands</b><p>Intent to change state: <code>PlaceOrder</code>, <code>ChangeAddress</code>. They run the business rules (is the mug in stock?) against a model built for correctness, and they return little more than "accepted" or "rejected".</p></div>
+      <div class="qc"><b>Queries</b><p>Read-only, and served from views shaped exactly like the screen that needs them. Different screens can have different read models, even in different databases: a search index, a cache, a reporting warehouse.</p></div>
+      <div class="qc"><b>Eventual consistency</b><p>Users may not see their own change right away. Common fixes are to return the new data in the command response, or to have the UI wait until the read model has caught up to the version the write produced.</p></div>
+      <div class="qc"><b>Use sparingly</b><p>CQRS adds moving parts: two models, a projector, and lag to reason about. It pays off when reads and writes differ sharply in shape or load, and it pairs naturally with Event Sourcing, where the events already exist. For simple CRUD screens it's overkill.</p></div>
+    </div>
+  </div>
+
+  <footer class="site-foot">
+    <span class="views" data-count-path="self" style="visibility:hidden"></span>
+  </footer>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var CITIES = ["Toronto", "Austin", "Lyon", "Osaka", "Lagos"];
+  var cv = document.getElementById("cv"), x = cv.getContext("2d"), W = cv.width, H = cv.height;
+  var N = {
+    ui: { x: 60, y: 105, label: "🧑 App" }, cmd: { x: 220, y: 45, label: "Command handler" },
+    wdb: { x: 430, y: 45, label: "✍️ Write DB" }, proj: { x: 640, y: 105, label: "⚙️ Projector" },
+    rdb: { x: 430, y: 165, label: "📖 Read DB" }, qry: { x: 220, y: 165, label: "Query handler" },
+  };
+  var PATH = { cmd: ["ui", "cmd", "wdb"], evt: ["wdb", "proj", "rdb"], qread: ["ui", "qry", "rdb", "qry", "ui"], qwrite: ["ui", "qry", "wdb", "qry", "ui"] };
+  var COL = { cmd: "#1976d2", evt: "#ff8f00", qread: "#2e7d32", qwrite: "#8e24aa" };
+
+  var who, customers, products, orders, view, pending, dots, lastNew, lastQuery, now = 0, lastT = null;
+
+  function reset() {
+    who = 1;
+    customers = [{ id: 1, name: "Ana", city: "Toronto" }, { id: 2, name: "Ben", city: "Austin" }];
+    products = [{ id: 1, name: "Kettle", price: 40, stock: 9 }, { id: 2, name: "Lamp", price: 25, stock: 9 }, { id: 3, name: "Mug", price: 9, stock: 2 }];
+    orders = [{ id: 101, cust: 1, prod: 2, qty: 1 }, { id: 102, cust: 2, prod: 1, qty: 1 }];
+    view = orders.map(viewRow);
+    pending = []; dots = []; lastNew = {}; lastQuery = null;
+  }
+  function cust(id) { return customers.filter(function (c) { return c.id === id; })[0]; }
+  function prod(id) { return products.filter(function (p) { return p.id === id; })[0]; }
+  function viewRow(o) { var c = cust(o.cust), p = prod(o.prod); return { order: o.id, cust: c.id, name: c.name, city: c.city, product: p.name, total: p.price * o.qty }; }
+  function lag() { return +document.getElementById("lag").value; }
+
+  function send(kind, dur) { dots.push({ kind: kind, t0: now, dur: dur }); }
+  function publish(evt) { pending.push({ evt: evt, at: now + 0.6 + lag() }); send("evt", lag() + 0.6); }
+
+  function placeOrder(pid) {
+    send("cmd", 0.6);
+    var p = prod(pid);
+    if (p.stock < 1) { say("⛔ <b>PlaceOrder rejected</b> by the write model: " + p.name + " is out of stock. No event, nothing to project.", "bad"); return; }
+    p.stock--;
+    var o = { id: 100 + orders.length + 1, cust: who, prod: pid, qty: 1 };
+    orders.push(o); lastNew = { order: o.id };
+    say("✅ <b>PlaceOrder</b> accepted. Order " + o.id + " is committed to the write DB; <code>OrderPlaced</code> is on its way to the projector.");
+    publish({ type: "OrderPlaced", order: o });
+  }
+  function move() {
+    send("cmd", 0.6);
+    var c = cust(who); c.city = CITIES[(CITIES.indexOf(c.city) + 1) % CITIES.length];
+    lastNew = { cust: c.id };
+    var n = view.filter(function (r) { return r.cust === c.id; }).length;
+    say("✅ <b>ChangeAddress</b> updated <b>1 row</b> in <code>customers</code>. The projector will have to rewrite <b>" + n + "</b> denormalized row" + (n === 1 ? "" : "s") + " in the read model.");
+    publish({ type: "AddressChanged", cust: c.id, city: c.city });
+  }
+  function project(e) {
+    if (e.type === "OrderPlaced") view.push(viewRow(e.order));
+    else view.forEach(function (r) { if (r.cust === e.cust) r.city = e.city; });
+  }
+
+  function query(fromWrite) {
+    send(fromWrite ? "qwrite" : "qread", 1.1);
+    var c = cust(who), rows, touched;
+    if (fromWrite) {
+      var mine = orders.filter(function (o) { return o.cust === who; });
+      rows = mine.map(viewRow); touched = orders.length + mine.length * 2; // scan orders, then join customer + product
+    } else { rows = view.filter(function (r) { return r.cust === who; }); touched = rows.length; }
+    var truth = orders.filter(function (o) { return o.cust === who; }).map(viewRow);
+    var stale = rows.length !== truth.length || rows.some(function (r) { return r.city !== c.city; });
+    lastQuery = { fromWrite: fromWrite, stale: stale };
+    document.getElementById("res").innerHTML = "<b>" + (fromWrite ? "🐢 JOIN query" : "⚡ Read-model query") + "</b> for " + c.name + ": " +
+      rows.length + " order" + (rows.length === 1 ? "" : "s") + " · <b>" + touched + "</b> rows touched" + (fromWrite ? " across 3 tables, 2 joins" : ", no joins") +
+      (stale ? " · <span class=\"stale\">⚠ stale: " + (truth.length - rows.length > 0 ? (truth.length - rows.length) + " order(s) missing" : "old address") + ", the projector hasn't caught up</span>" : " · up to date");
+  }
+
+  function say(html, kind) { var m = document.getElementById("msg"); m.innerHTML = html; m.style.color = kind === "bad" ? "var(--bad)" : ""; }
+
+  function step(dt) {
+    now += dt;
+    pending = pending.filter(function (p) { if (now >= p.at) { project(p.evt); return false; } return true; });
+    dots = dots.filter(function (d) { return now - d.t0 < d.dur; });
+  }
+
+  function node(k) {
+    var p = N[k], w = k === "ui" ? 90 : 130;
+    x.fillStyle = "#ffffff"; x.strokeStyle = "#bdbdbd"; x.lineWidth = 1;
+    x.beginPath(); x.roundRect(p.x - w / 2, p.y - 17, w, 34, 8); x.fill(); x.stroke();
+    x.fillStyle = "#212121"; x.font = "13px system-ui"; x.textAlign = "center"; x.fillText(p.label, p.x, p.y + 5);
+  }
+  function along(path, f) {
+    var seg = Math.min(path.length - 2, Math.floor(f * (path.length - 1))), g = f * (path.length - 1) - seg, A = N[path[seg]], B = N[path[seg + 1]];
+    return { x: A.x + (B.x - A.x) * g, y: A.y + (B.y - A.y) * g };
+  }
+  function draw() {
+    x.clearRect(0, 0, W, H);
+    x.fillStyle = "rgba(25,118,210,.05)"; x.fillRect(0, 0, W, 90);
+    x.fillStyle = "rgba(46,125,50,.05)"; x.fillRect(0, 120, W, 90);
+    x.fillStyle = "#757575"; x.font = "11px system-ui"; x.textAlign = "left";
+    x.fillText("COMMAND SIDE", 8, 14); x.fillText("QUERY SIDE", 8, H - 8);
+    x.strokeStyle = "#d6d6d6"; x.lineWidth = 1.5;
+    [["ui", "cmd"], ["cmd", "wdb"], ["wdb", "proj"], ["proj", "rdb"], ["ui", "qry"], ["qry", "rdb"]].forEach(function (e) {
+      x.beginPath(); x.moveTo(N[e[0]].x, N[e[0]].y); x.lineTo(N[e[1]].x, N[e[1]].y); x.stroke();
+    });
+    Object.keys(N).forEach(node);
+    dots.forEach(function (d) {
+      var p = along(PATH[d.kind], (now - d.t0) / d.dur);
+      x.fillStyle = COL[d.kind]; x.beginPath(); x.arc(p.x, p.y, 6, 0, 7); x.fill();
+    });
+    if (pending.length) { x.fillStyle = "#e65100"; x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText(pending.length + " event" + (pending.length > 1 ? "s" : "") + " not yet projected", N.proj.x - 20, N.proj.y + 34); }
+    x.textAlign = "right"; x.font = "12px system-ui";
+    [["command", "cmd"], ["event", "evt"], ["query", "qread"], ["JOIN query", "qwrite"]].forEach(function (l, i) {
+      x.fillStyle = COL[l[1]]; x.fillText("● " + l[0], W - 10, 14 + i * 15 + (i > 1 ? 120 : 0));
+    });
+  }
+
+  function pad(v, n) { v = String(v); return v.length >= n ? v.slice(0, n) : v + " ".repeat(n - v.length); }
+  function tables() {
+    var w = "<span class=\"t\">customers</span>\n" + customers.map(function (c) {
+      return "<span class=\"" + (lastNew.cust === c.id ? "new" : "") + "\">" + pad(c.id, 3) + pad(c.name, 5) + c.city + "</span>";
+    }).join("\n") + "\n<span class=\"t\">products</span>\n" + products.map(function (p) {
+      return pad(p.id, 3) + pad(p.name, 7) + pad("$" + p.price, 5) + "stock " + p.stock;
+    }).join("\n") + "\n<span class=\"t\">orders</span>\n" + orders.map(function (o) {
+      return "<span class=\"" + (lastNew.order === o.id ? "new" : "") + "\">" + pad(o.id, 5) + "cust " + pad(o.cust, 3) + "prod " + o.prod + "</span>";
+    }).join("\n");
+    document.getElementById("wdb").innerHTML = w;
+    document.getElementById("rdb").innerHTML = "<span class=\"t\">" + pad("order", 6) + pad("name", 5) + pad("city", 8) + pad("product", 8) + "total</span>\n" +
+      view.map(function (r) {
+        var hot = r.order === lastNew.order || r.cust === lastNew.cust;
+        return "<span class=\"" + (hot ? "new" : "") + "\">" + pad(r.order, 6) + pad(r.name, 5) + pad(r.city, 8) + pad(r.product, 8) + "$" + r.total + "</span>";
+      }).join("\n");
+  }
+
+  function hint() {
+    var h;
+    if (pending.length) h = "🔀 The write DB already has the change, the read DB doesn't yet. Query the <b>read model</b> now and you'll get stale data. That window is the projection lag. Then try the JOIN query: always fresh, but it touches every table.";
+    else if (lastQuery && lastQuery.stale) h = "🔀 That's a stale read. The user just placed an order and their history doesn't show it. Real apps hide this by returning the new data in the command response, or by waiting for the projection to reach that version.";
+    else if (prod(3).stock === 0) h = "🔀 Mugs are sold out, so the next mug order is rejected by the write model's rules before any event exists. Validation lives on the command side; the read side never sees invalid data.";
+    else if (lastQuery) h = "🔀 Compare the rows touched: the read model answers from rows already shaped like the screen, while the JOIN version scans and stitches 3 tables on every request. Set the lag to 0 to see why some teams accept the complexity.";
+    else h = "🔀 Place an order, then immediately run the <b>read model</b> query before the orange event dot reaches the read DB.";
+    document.getElementById("hint").innerHTML = h;
+  }
+
+  function whoButtons() {
+    document.getElementById("who").innerHTML = customers.map(function (c) {
+      return "<button data-c=\"" + c.id + "\" class=\"" + (c.id === who ? "on" : "") + "\">" + c.name + "</button>";
+    }).join("");
+  }
+  document.getElementById("who").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return; who = +b.getAttribute("data-c"); whoButtons();
+  });
+  document.querySelectorAll("[data-buy]").forEach(function (b) { b.onclick = function () { placeOrder(+b.getAttribute("data-buy")); }; });
+  document.getElementById("move").onclick = move;
+  document.getElementById("q-read").onclick = function () { query(false); };
+  document.getElementById("q-write").onclick = function () { query(true); };
+  document.getElementById("lag").addEventListener("input", function () { document.getElementById("lv").textContent = lag() + " s"; });
+
+  function tick(t) {
+    if (lastT != null) step(Math.min(0.1, (t - lastT) / 1000));
+    lastT = t; draw(); tables(); hint(); requestAnimationFrame(tick);
+  }
+  document.getElementById("lv").textContent = lag() + " s";
+  reset(); whoButtons(); requestAnimationFrame(tick);
+})();
+</script>
