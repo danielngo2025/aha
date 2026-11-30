@@ -1,0 +1,215 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API Gateway · Aha Lab</title>
+<meta name="description" content="API Gateway, made visual — load one phone screen that needs four microservices, first by calling each one directly over a slow mobile network, then through a single gateway that fans out inside the datacenter.">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🚪</text></svg>">
+<style>
+  canvas{width:100%;background:#f5f5f5;border:1px solid var(--line);border-radius:12px;display:block}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .seg button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px}
+  .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+  .fld input[type=range]{width:100%;accent-color:var(--accent)}
+  .fld b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+  table.cmp{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}
+  table.cmp th,table.cmp td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left}
+  table.cmp td{font-variant-numeric:tabular-nums}
+  table.cmp th:not(:first-child),table.cmp td:not(:first-child){text-align:right}
+  .hintbox{background:linear-gradient(180deg,#e3f2fd,#ffffff);border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-top:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:4px}
+  .qc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .qc b{color:var(--ink)} .qc p{margin:4px 0 0;color:var(--muted);font-size:13px}
+</style>
+
+<div id="site-nav"></div>
+
+<main class="page">
+  <h1>🚪 API Gateway — one front door for many services</h1>
+  <p class="lede">A single phone screen often needs data from several microservices: the user's profile, their orders,
+    the products in those orders, and reviews. If the app calls each service <b>directly</b>, every call crosses the
+    slow mobile network, opens its own encrypted connection, and checks the login token again. An <b>API gateway</b>
+    is a single entry point. The phone makes <em>one</em> request; the gateway checks the token once, then fans out to
+    the services over the fast datacenter network and returns one combined response. Load the screen both ways below.</p>
+
+  <div class="card">
+    <div class="bar">
+      <span class="seg"><button id="m-direct">📡 Direct calls</button><button id="m-gw">🚪 Through gateway</button></span>
+      <button id="run" class="primary">▶ Load the screen</button>
+    </div>
+    <canvas id="cv" width="720" height="300"></canvas>
+    <div class="controls">
+      <label class="fld">Mobile round-trip time = <b id="rv"></b><input type="range" id="rtt" min="20" max="400" step="10" value="150"></label>
+      <label class="chk"><input type="checkbox" id="bad"> Login token has expired</label>
+    </div>
+    <table class="cmp">
+      <thead><tr><th></th><th>📡 Direct</th><th>🚪 Gateway</th></tr></thead>
+      <tbody id="tbl"></tbody>
+    </table>
+    <div class="hintbox" id="hint"></div>
+  </div>
+
+  <h2>How it works</h2>
+  <div class="card">
+    <div class="cards">
+      <div class="qc"><b>Routing</b><p>The client knows one hostname. The gateway maps paths like <code>/orders/*</code> to whichever internal service owns them, so you can split, merge or move services without shipping a new app.</p></div>
+      <div class="qc"><b>Aggregation</b><p>One client request becomes many internal calls, and their results come back as one response. When each client type (web, iOS, partner API) gets its own tailored gateway, the pattern is called <em>Backend for Frontend</em> (BFF).</p></div>
+      <div class="qc"><b>Cross-cutting concerns</b><p>Authentication, rate limiting, TLS termination, request logging and CORS live in one place instead of being reimplemented, slightly differently, in every service.</p></div>
+      <div class="qc"><b>The catch</b><p>Every request now passes through the gateway, so it must be highly available and fast. Keep business logic out of it, or it slowly turns into a new monolith. Common tools: Kong, AWS API Gateway, NGINX, Envoy.</p></div>
+    </div>
+    <p class="muted" style="margin:12px 0 0">Model note: each service runs on its own host, so direct calls need one TLS 1.3 handshake (1 round trip) per service. Orders must return before Products and Reviews can be fetched. Services take 30 ms; datacenter hops take 2 ms. Animation plays 6× slower than real time.</p>
+  </div>
+
+  <footer class="site-foot">
+    <span class="views" data-count-path="self" style="visibility:hidden"></span>
+  </footer>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var cv = document.getElementById("cv"), x = cv.getContext("2d"), W = cv.width, H = cv.height;
+  var N = {
+    client: { x: 70, y: 150, label: "📱 Phone" }, gw: { x: 360, y: 150, label: "🚪 Gateway" },
+    users: { x: 640, y: 45, label: "👤 Users" }, orders: { x: 640, y: 115, label: "📦 Orders" },
+    products: { x: 640, y: 185, label: "🏷️ Products" }, reviews: { x: 640, y: 255, label: "⭐ Reviews" },
+  };
+  var SVCS = ["users", "orders", "products", "reviews"];
+  var WAVES = [["users", "orders"], ["products", "reviews"]]; // products/reviews need order IDs first
+  var SVC_MS = 30, HOP_MS = 2, GW_MS = 3, SLOWMO = 6;
+  var COL = { tls: "#9e9e9e", req: "#1976d2", res: "#2e7d32", err: "#c62828" };
+
+  var mode = "direct", anim = null, results = { direct: null, gw: null };
+
+  // Builds the timeline of messages (segs) and work (busy) for one screen load.
+  function plan(m, rtt, bad) {
+    var segs = [], busy = [], half = rtt / 2, out = { trips: 0, hs: 0, checks: 0 };
+    function hop(a, b, t0, d, kind) { segs.push({ a: a, b: b, t0: t0, t1: t0 + d, kind: kind }); return t0 + d; }
+    var t = 0;
+    if (m === "direct") {
+      for (var w = 0; w < WAVES.length; w++) {
+        var done = t;
+        WAVES[w].forEach(function (s) {
+          var y = hop("client", s, t, half, "tls"); y = hop(s, "client", y, half, "tls"); out.hs++;
+          y = hop("client", s, y, half, "req"); out.trips++; out.checks++;
+          busy.push({ n: s, t0: y, t1: y + SVC_MS }); y += SVC_MS;
+          y = hop(s, "client", y, half, bad ? "err" : "res");
+          done = Math.max(done, y);
+        });
+        t = done;
+        if (bad) break;
+      }
+    } else {
+      t = hop("client", "gw", 0, half, "tls"); t = hop("gw", "client", t, half, "tls"); out.hs = 1;
+      t = hop("client", "gw", t, half, "req"); out.trips = 1; out.checks = 1;
+      busy.push({ n: "gw", t0: t, t1: t + GW_MS }); t += GW_MS;
+      if (!bad) WAVES.forEach(function (wave) {
+        var done = t;
+        wave.forEach(function (s) {
+          var y = hop("gw", s, t, HOP_MS, "req");
+          busy.push({ n: s, t0: y, t1: y + SVC_MS }); y += SVC_MS;
+          done = Math.max(done, hop(s, "gw", y, HOP_MS, "res"));
+        });
+        t = done;
+      });
+      t = hop("gw", "client", t, half, bad ? "err" : "res");
+    }
+    out.segs = segs; out.busy = busy; out.end = t; out.ok = !bad;
+    return out;
+  }
+
+  function box(n, active, faded) {
+    var p = N[n], w = n === "client" ? 96 : 110, h = 34;
+    x.globalAlpha = faded ? 0.3 : 1;
+    x.fillStyle = active ? "#e3f2fd" : "#ffffff"; x.strokeStyle = active ? "#1976d2" : "#bdbdbd"; x.lineWidth = active ? 2 : 1;
+    if (faded) x.setLineDash([4, 4]);
+    x.beginPath(); x.roundRect(p.x - w / 2, p.y - h / 2, w, h, 8); x.fill(); x.stroke(); x.setLineDash([]);
+    x.fillStyle = "#212121"; x.font = "13px system-ui"; x.textAlign = "center"; x.fillText(p.label, p.x, p.y + 4);
+    x.globalAlpha = 1;
+  }
+  function line(a, b, faded) {
+    x.strokeStyle = faded ? "#eeeeee" : "#d6d6d6"; x.lineWidth = 1.5;
+    x.beginPath(); x.moveTo(N[a].x, N[a].y); x.lineTo(N[b].x, N[b].y); x.stroke();
+  }
+
+  function draw(t) {
+    var p = anim && anim.p, direct = mode === "direct";
+    x.clearRect(0, 0, W, H);
+    x.fillStyle = "rgba(255,143,0,.07)"; x.fillRect(0, 0, 250, H);
+    x.fillStyle = "#757575"; x.font = "11px system-ui"; x.textAlign = "center";
+    x.fillText("🐢 mobile network · " + rtt() + " ms round trip", 140, 16);
+    x.fillText("⚡ datacenter · " + HOP_MS * 2 + " ms round trip", 500, 16);
+    SVCS.forEach(function (s) { line(direct ? "client" : "gw", s, false); });
+    if (!direct) line("client", "gw", false);
+    var busyNow = {};
+    if (p) p.busy.forEach(function (b) { if (t >= b.t0 && t < b.t1) busyNow[b.n] = true; });
+    Object.keys(N).forEach(function (n) { box(n, busyNow[n], n === "gw" && direct); });
+    if (direct) { x.fillStyle = "#9e9e9e"; x.font = "11px system-ui"; x.textAlign = "center"; x.fillText("(no gateway)", N.gw.x, N.gw.y + 32); }
+    if (p) p.segs.forEach(function (s) {
+      if (t < s.t0 || t > s.t1) return;
+      var f = (t - s.t0) / (s.t1 - s.t0), A = N[s.a], B = N[s.b];
+      x.fillStyle = COL[s.kind]; x.beginPath(); x.arc(A.x + (B.x - A.x) * f, A.y + (B.y - A.y) * f, 6, 0, 7); x.fill();
+    });
+    x.textAlign = "left"; x.font = "12px system-ui";
+    [["TLS handshake", "tls"], ["request", "req"], ["response", "res"], ["401 rejected", "err"]].forEach(function (l, i) {
+      x.fillStyle = COL[l[1]]; x.fillText("● " + l[0], 12 + i * 110, H - 10);
+    });
+    if (p) { x.textAlign = "right"; x.fillStyle = "#212121"; x.font = "bold 14px system-ui"; x.fillText("t = " + Math.round(Math.min(t, p.end)) + " ms", W - 12, H - 10); }
+  }
+
+  function rtt() { return +document.getElementById("rtt").value; }
+  function cell(r, f) { return r ? f(r) : "—"; }
+  function table() {
+    var rows = [
+      ["Time until screen shows", function (r) { return r.ok ? Math.round(r.end) + " ms" : "❌ 401 after " + Math.round(r.end) + " ms"; }],
+      ["Requests over the mobile network", function (r) { return r.trips; }],
+      ["TLS handshakes", function (r) { return r.hs; }],
+      ["Places that validate the token", function (r) { return r.checks; }],
+    ];
+    document.getElementById("tbl").innerHTML = rows.map(function (row) {
+      return "<tr><td>" + row[0] + "</td><td>" + cell(results.direct, row[1]) + "</td><td>" + cell(results.gw, row[1]) + "</td></tr>";
+    }).join("");
+  }
+  function hint() {
+    var d = results.direct, g = results.gw, h;
+    if (anim) h = "🚪 Watch the dots: grey is the TLS handshake, blue the request, green the response. Each crossing of the orange zone costs " + rtt() / 2 + " ms.";
+    else if (d && g && d.ok && g.ok) h = "🚪 Through the gateway the screen loaded <b>" + (d.end / g.end).toFixed(1) + "× faster</b> (" + Math.round(g.end) + " ms vs " + Math.round(d.end) + " ms). Both versions wait for Orders before fetching Products, but the gateway waits on a 2 ms datacenter hop instead of a " + rtt() + " ms mobile round trip. Raise the round-trip time to see the gap widen.";
+    else if (document.getElementById("bad").checked && d && g) h = "🚪 With an expired token, the gateway rejects the request at the door and no service does any work. Called directly, each service must validate tokens itself, and getting that logic right in every service is harder than getting it right once.";
+    else if (d && !g) h = "🚪 That was 4 handshakes and 4 requests over the slow network, in two waves. Now switch to <b>Through gateway</b> and load it again.";
+    else if (g && !d) h = "🚪 One handshake, one request. Now switch to <b>Direct calls</b> and compare.";
+    else h = "🚪 The phone needs data from four services to draw one screen. Press <b>Load the screen</b>, then switch modes and compare.";
+    document.getElementById("hint").innerHTML = h;
+  }
+
+  function setMode(m) {
+    mode = m; anim = null;
+    document.getElementById("m-direct").classList.toggle("on", m === "direct");
+    document.getElementById("m-gw").classList.toggle("on", m === "gw");
+    draw(0); hint();
+  }
+
+  function frame(now) {
+    if (!anim) return;
+    var t = (now - anim.start) / SLOWMO;
+    draw(t);
+    if (t > anim.p.end + 120) { results[mode] = anim.p; anim = null; table(); hint(); return; }
+    requestAnimationFrame(frame);
+  }
+
+  document.getElementById("run").onclick = function () {
+    anim = { p: plan(mode, rtt(), document.getElementById("bad").checked), start: performance.now() };
+    hint(); requestAnimationFrame(frame);
+  };
+  document.getElementById("m-direct").onclick = function () { setMode("direct"); };
+  document.getElementById("m-gw").onclick = function () { setMode("gw"); };
+  function invalidate() { results = { direct: null, gw: null }; anim = null; table(); draw(0); hint(); }
+  document.getElementById("rtt").addEventListener("input", function () { document.getElementById("rv").textContent = rtt() + " ms"; invalidate(); });
+  document.getElementById("bad").addEventListener("change", invalidate);
+
+  document.getElementById("rv").textContent = rtt() + " ms";
+  table(); setMode("direct");
+})();
+</script>
