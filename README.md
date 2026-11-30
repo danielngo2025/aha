@@ -8,7 +8,7 @@ page sharing a little CSS/JS for the nav bar, theme, and analytics.
 
 ## Topics
 
-55 topics, grouped as in the nav bar. [`index.html`](index.html) is the homepage: a searchable topic grid with live engagement stats.
+57 topics, grouped as in the nav bar. [`index.html`](index.html) is the homepage: a searchable topic grid with live engagement stats.
 
 ### Games
 
@@ -114,6 +114,8 @@ page sharing a little CSS/JS for the nav bar, theme, and analytics.
 | [`gateway.html`](gateway.html) | 🚪 **API Gateway** | One front door for many microservices — load a phone screen by calling four services directly, then through a gateway, and watch handshakes and mobile round trips collapse. |
 | [`discovery.html`](discovery.html) | 📇 **Service Discovery** | Crash, scale and replace instances whose addresses keep changing — a hardcoded client goes blind while a registry fed by heartbeats keeps up. |
 | [`circuitbreaker.html`](circuitbreaker.html) | ⚡ **Circuit Breaker** | Take a dependency down and watch stuck threads cascade into an outage — then see a breaker trip, fail fast with a fallback, and probe its way back to closed. |
+| [`eventdriven.html`](eventdriven.html) | 📣 **Event-Driven Architecture** | Publish OrderPlaced to a log and let consumers read at their own pace — switch one off and orders keep flowing while its backlog waits, then add a service that replays history. |
+| [`saga.html`](saga.html) | 🔁 **Saga Pattern** | A transaction across four services with no shared database — make a step fail and watch compensating transactions undo the rest, via an orchestrator or by events. |
 
 Also two slide decks that the homepage and nav don't link to: [`ai-ml-fundamentals.html`](ai-ml-fundamentals.html) (AI/ML Fundamentals) and [`llm-basics.html`](llm-basics.html) (a 10-minute talk on tokenization and next-token prediction).
 
