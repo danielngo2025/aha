@@ -128,5 +128,9 @@ window.SITE = {
       blurb: "Publish OrderPlaced to a log and let consumers read at their own pace — switch one off and orders keep flowing while its backlog waits, then add a service that replays history." },
     { path: "saga.html", title: "Saga Pattern", emoji: "🔁", group: "System Design",
       blurb: "A transaction across four services with no shared database — make a step fail and watch compensating transactions undo the rest, via an orchestrator or by events." },
+    { path: "cqrs.html", title: "CQRS", emoji: "🔀", group: "System Design",
+      blurb: "Commands hit a normalized write model, queries hit a denormalized read model fed by events — compare a one-row lookup with a 3-table JOIN, and catch a stale read in the projection lag." },
+    { path: "eventsourcing.html", title: "Event Sourcing", emoji: "📜", group: "System Design",
+      blurb: "Run a bank account as an append-only event log — rebuild the balance by replaying it, time-travel to any past state, and answer questions a normal table already forgot." },
   ],
 };
