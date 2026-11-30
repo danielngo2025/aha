@@ -106,5 +106,11 @@ window.SITE = {
       blurb: "How AI images are made — generators start from pure noise and repeatedly denoise it into a picture; hit Generate to watch static resolve into an image." },
     { path: "blackscholes.html", title: "Black-Scholes", emoji: "💹", group: "Economics & Finance",
       blurb: "Pricing a stock option — drag spot, strike, volatility, time and rate to see the fair price and watch time value melt into the payoff as expiry nears." },
+    { path: "gateway.html", title: "API Gateway", emoji: "🚪", group: "System Design",
+      blurb: "One front door for many microservices — load a phone screen by calling four services directly, then through a gateway, and watch handshakes and mobile round trips collapse." },
+    { path: "discovery.html", title: "Service Discovery", emoji: "📇", group: "System Design",
+      blurb: "Crash, scale and replace instances whose addresses keep changing — a hardcoded client goes blind while a registry fed by heartbeats keeps up." },
+    { path: "circuitbreaker.html", title: "Circuit Breaker", emoji: "⚡", group: "System Design",
+      blurb: "Take a dependency down and watch stuck threads cascade into an outage — then see a breaker trip, fail fast with a fallback, and probe its way back to closed." },
   ],
 };

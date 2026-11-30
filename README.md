@@ -8,7 +8,7 @@ page sharing a little CSS/JS for the nav bar, theme, and analytics.
 
 ## Topics
 
-46 topics, grouped as in the nav bar. [`index.html`](index.html) is the homepage: a searchable topic grid with live engagement stats.
+49 topics, grouped as in the nav bar. [`index.html`](index.html) is the homepage: a searchable topic grid with live engagement stats.
 
 ### Games
 
@@ -95,6 +95,14 @@ page sharing a little CSS/JS for the nav bar, theme, and analytics.
 | [`tokenization.html`](tokenization.html) | ✂️ **Tokenization** | How an LLM reads text — type a sentence and watch it split into subword tokens, where common words are one token and rare words shatter into pieces. |
 | [`perceptron.html`](perceptron.html) | 🕸️ **The Perceptron** | A single neuron learns — watch it adjust its weights to separate two classes with a line, and hit the XOR limit that made us stack neurons into deep nets. |
 | [`diffusion.html`](diffusion.html) | 🎨 **Diffusion Models** | How AI images are made — generators start from pure noise and repeatedly denoise it into a picture; hit Generate to watch static resolve into an image. |
+
+### System Design
+
+| Page | Topic | What you can do |
+|---|---|---|
+| [`gateway.html`](gateway.html) | 🚪 **API Gateway** | One front door for many microservices — load a phone screen by calling four services directly, then through a gateway, and watch handshakes and mobile round trips collapse. |
+| [`discovery.html`](discovery.html) | 📇 **Service Discovery** | Crash, scale and replace instances whose addresses keep changing — a hardcoded client goes blind while a registry fed by heartbeats keeps up. |
+| [`circuitbreaker.html`](circuitbreaker.html) | ⚡ **Circuit Breaker** | Take a dependency down and watch stuck threads cascade into an outage — then see a breaker trip, fail fast with a fallback, and probe its way back to closed. |
 
 Also two slide decks that the homepage and nav don't link to: [`ai-ml-fundamentals.html`](ai-ml-fundamentals.html) (AI/ML Fundamentals) and [`llm-basics.html`](llm-basics.html) (a 10-minute talk on tokenization and next-token prediction).
 
