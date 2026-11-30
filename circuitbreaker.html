@@ -1,0 +1,236 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Circuit Breaker · Aha Lab</title>
+<meta name="description" content="The circuit breaker pattern, made visual — take a downstream service offline and watch threads pile up into a cascading failure, then see a breaker trip, fail fast with a fallback, and probe its way back to closed.">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>⚡</text></svg>">
+<style>
+  canvas{width:100%;background:#f5f5f5;border:1px solid var(--line);border-radius:12px;display:block}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+  .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+  .fld input[type=range]{width:100%;accent-color:var(--accent)}
+  .fld b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px}
+  .side{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel)}
+  .side h3{margin:0 0 6px;font-size:15px}
+  .stats{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:8px 0 0}
+  .stats b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+  .pool{display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
+  .pool i{aspect-ratio:1;border-radius:3px;background:#e0e0e0}
+  .pool i.local{background:#1976d2} .pool i.wait{background:#ff8f00} .pool i.fb{background:#9e9e9e}
+  .legend{font-size:11px;color:var(--muted);margin-top:4px}
+  .sm{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:12px}
+  .sm span{padding:3px 9px;border-radius:12px;border:1px solid var(--line);color:var(--muted)}
+  .sm .on.closed{background:var(--good);border-color:var(--good);color:#fff}
+  .sm .on.open{background:var(--bad);border-color:var(--bad);color:#fff}
+  .sm .on.half{background:var(--warn);border-color:var(--warn);color:#fff}
+  .sm em{color:var(--muted);font-style:normal}
+  .hintbox{background:linear-gradient(180deg,#e3f2fd,#ffffff);border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-top:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:4px}
+  .qc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .qc b{color:var(--ink)} .qc p{margin:4px 0 0;color:var(--muted);font-size:13px}
+</style>
+
+<div id="site-nav"></div>
+
+<main class="page">
+  <h1>⚡ Circuit Breaker — fail fast so the failure doesn't spread</h1>
+  <p class="lede">Service A handles two endpoints: <code>/profile</code>, which only reads A's own data, and
+    <code>/recommendations</code>, which calls Service B. A has a pool of 10 worker threads. When B
+    <b>hangs</b>, every call to it holds a thread until the timeout. The pool fills up, and soon even
+    <code>/profile</code> is turned away, though it never touches B. That is a <b>cascading failure</b>. A
+    <b>circuit breaker</b> counts B's failures and, past a threshold, <em>trips</em>: it stops calling B and returns a
+    fallback right away, so threads stay free. Below, two copies of A get identical traffic; only the right one has a
+    breaker.</p>
+
+  <div class="card">
+    <div class="bar">
+      <button id="b" class="primary">💥 Take Service B down</button>
+      <button id="reset">↺ Reset</button>
+      <span class="muted" id="bstate"></span>
+    </div>
+    <canvas id="chart" width="720" height="200"></canvas>
+    <div class="duo">
+      <div class="side"><h3>🚫 Service A, no breaker</h3><div class="pool" id="pool-n"></div><div class="stats" id="st-n"></div></div>
+      <div class="side"><h3>⚡ Service A, with breaker</h3><div class="pool" id="pool-c"></div><div class="sm" id="sm"></div><div class="stats" id="st-c"></div></div>
+    </div>
+    <div class="legend">Threads: <span style="color:#1976d2">■</span> serving /profile · <span style="color:#ff8f00">■</span> waiting on B · <span style="color:#9e9e9e">■</span> returning fallback · <span style="color:#bdbdbd">■</span> free</div>
+    <div class="controls">
+      <label class="fld">Call timeout = <b id="tov"></b><input type="range" id="to" min="200" max="3000" step="100" value="1000"></label>
+      <label class="fld">Trip when failure rate ≥ <b id="thv"></b><input type="range" id="th" min="20" max="90" step="10" value="50"></label>
+      <label class="fld">Stay open for <b id="cdv"></b><input type="range" id="cd" min="1" max="10" step="0.5" value="4"></label>
+    </div>
+    <div class="hintbox" id="hint"></div>
+  </div>
+
+  <h2>How it works</h2>
+  <div class="card">
+    <div class="cards">
+      <div class="qc"><b>🟢 Closed</b><p>Calls go through normally while the breaker records the result of each one in a sliding window (here, the last 10 calls). When the failure rate in the window crosses the threshold, it trips.</p></div>
+      <div class="qc"><b>🔴 Open</b><p>No calls reach B. Each request fails immediately or gets a fallback (cached data, a default, a "try later" message). B gets breathing room to recover instead of a growing pile of retries.</p></div>
+      <div class="qc"><b>🟠 Half-open</b><p>After the open period ends, one trial request is let through. If it succeeds, the breaker closes. If it fails, the breaker reopens for another full period.</p></div>
+      <div class="qc"><b>Pair it with timeouts</b><p>A breaker learns only from finished calls. With no timeout, a hung call never finishes, so the breaker never trips. Use it alongside timeouts and bulkheads (separate pools per dependency). Common tools: Resilience4j, Polly, Istio/Envoy outlier detection.</p></div>
+    </div>
+    <p class="muted" style="margin:12px 0 0">Model note: 60 requests/s, split evenly between the two endpoints. /profile takes 20 ms; a healthy B call takes 70 ms; a fallback takes 5 ms. A down B never answers, so calls fail at the timeout. A request that finds no free thread is rejected. The breaker needs at least 5 calls in its window before it can trip.</p>
+  </div>
+
+  <footer class="site-foot">
+    <span class="views" data-count-path="self" style="visibility:hidden"></span>
+  </footer>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var POOL = 10, RPS = 60, DT = 0.01, WIN = 10, MIN_CALLS = 5, HIST = 30, BUCKET = 0.5;
+  var now, bDown, sides, hist, downSince;
+
+  function val(id) { return +document.getElementById(id).value; }
+  function makeSide(breaker) {
+    return { breaker: breaker, threads: [], tot: { ok: 0, deg: 0, err: 0, rej: 0 }, recent: [],
+      cb: { state: "closed", win: [], openedAt: 0, probe: false } };
+  }
+  function reset() {
+    now = 0; bDown = false; downSince = null; hist = [];
+    sides = { n: makeSide(false), c: makeSide(true) };
+    document.getElementById("b").textContent = "💥 Take Service B down";
+  }
+
+  function record(s, kind, endpoint) { s.tot[kind]++; s.recent.push({ t: now, kind: kind, ep: endpoint }); }
+  function trip(cb) { cb.state = "open"; cb.openedAt = now; cb.win = []; cb.probe = false; }
+  function report(cb, ok) {
+    if (cb.state === "half") { if (ok) { cb.state = "closed"; cb.win = []; } else trip(cb); cb.probe = false; return; }
+    if (cb.state !== "closed") return;
+    cb.win.push(ok); if (cb.win.length > WIN) cb.win.shift();
+    var fails = cb.win.filter(function (o) { return !o; }).length;
+    if (cb.win.length >= MIN_CALLS && fails / cb.win.length * 100 >= val("th")) trip(cb);
+  }
+
+  function arrive(s, endpoint) {
+    if (s.threads.length >= POOL) { record(s, "rej", endpoint); return; }
+    var cb = s.cb, th = { ep: endpoint };
+    if (endpoint === "profile") { th.kind = "local"; th.until = now + 0.02; th.out = "ok"; }
+    else {
+      if (s.breaker && cb.state === "open" && now - cb.openedAt >= val("cd")) cb.state = "half";
+      var shortCircuit = s.breaker && (cb.state === "open" || (cb.state === "half" && cb.probe));
+      if (shortCircuit) { th.kind = "fb"; th.until = now + 0.005; th.out = "deg"; }
+      else {
+        if (s.breaker && cb.state === "half") cb.probe = true;
+        th.kind = "wait"; th.callsB = true;
+        if (bDown) { th.until = now + val("to") / 1000; th.out = "err"; }
+        else { th.until = now + 0.07; th.out = "ok"; }
+      }
+    }
+    s.threads.push(th);
+  }
+
+  function step() {
+    now += DT;
+    var n = -1, p = 1, L = Math.exp(-RPS * DT);
+    do { n++; p *= Math.random(); } while (p > L); // Poisson arrivals (Knuth)
+    for (var k = 0; k < n; k++) {
+      var ep = Math.random() < 0.5 ? "profile" : "recs";
+      arrive(sides.n, ep); arrive(sides.c, ep);
+    }
+    ["n", "c"].forEach(function (key) {
+      var s = sides[key];
+      s.threads = s.threads.filter(function (th) {
+        if (th.until > now) return true;
+        record(s, th.out, th.ep);
+        if (th.callsB && s.breaker) report(s.cb, th.out === "ok");
+        return false;
+      });
+      s.recent = s.recent.filter(function (r) { return now - r.t < 2; });
+    });
+    if (!hist.length || now - hist[hist.length - 1].t >= BUCKET) {
+      hist.push({ t: now, n: served(sides.n), c: served(sides.c), down: bDown });
+      if (hist.length > HIST / BUCKET) hist.shift();
+    }
+  }
+  function served(s, ep) {
+    var r = s.recent.filter(function (x) { return !ep || x.ep === ep; });
+    if (!r.length) return 1;
+    return r.filter(function (x) { return x.kind === "ok" || x.kind === "deg"; }).length / r.length;
+  }
+
+  var ch = document.getElementById("chart"), cx = ch.getContext("2d");
+  function chart() {
+    var L = 44, T = 12, PW = ch.width - 60, PH = ch.height - 40, NB = HIST / BUCKET;
+    cx.clearRect(0, 0, ch.width, ch.height);
+    hist.forEach(function (h, k) {
+      if (h.down) { cx.fillStyle = "rgba(198,40,40,.09)"; cx.fillRect(L + k / (NB - 1) * PW, T, PW / (NB - 1) + 1, PH); }
+    });
+    cx.strokeStyle = "#e0e0e0"; cx.lineWidth = 1; cx.strokeRect(L, T, PW, PH);
+    cx.fillStyle = "#757575"; cx.font = "11px system-ui"; cx.textAlign = "right";
+    [0, 50, 100].forEach(function (v) { cx.fillText(v + "%", L - 6, T + PH - v / 100 * PH + 4); });
+    cx.textAlign = "center"; cx.fillText("users who got an answer (incl. fallback), last " + HIST + " s · red band = B is down", L + PW / 2, ch.height - 8);
+    [["n", "#c62828"], ["c", "#1976d2"]].forEach(function (s) {
+      cx.strokeStyle = s[1]; cx.lineWidth = 2.5; cx.beginPath();
+      hist.forEach(function (h, k) { var px = L + k / (NB - 1) * PW, py = T + PH - h[s[0]] * PH; k ? cx.lineTo(px, py) : cx.moveTo(px, py); });
+      cx.stroke();
+    });
+    cx.textAlign = "left"; cx.font = "12px system-ui";
+    cx.fillStyle = "#c62828"; cx.fillText("■ no breaker", L + 8, T + 14);
+    cx.fillStyle = "#1976d2"; cx.fillText("■ with breaker", L + 100, T + 14);
+  }
+
+  function pct(v) { return Math.round(v * 100) + "%"; }
+  function panel(key) {
+    var s = sides[key], cells = "";
+    for (var i = 0; i < POOL; i++) cells += "<i class=\"" + (s.threads[i] ? s.threads[i].kind : "") + "\"></i>";
+    document.getElementById("pool-" + key).innerHTML = cells;
+    var prof = served(s, "profile");
+    document.getElementById("st-" + key).innerHTML =
+      "<span><b style=\"color:" + (prof < 0.9 ? "var(--bad)" : "var(--good)") + "\">" + pct(prof) + "</b> /profile OK</span>" +
+      "<span><b>" + pct(served(s, "recs")) + "</b> /recs answered</span>" +
+      "<span><b>" + s.tot.deg.toLocaleString() + "</b> fallbacks</span>" +
+      "<span><b>" + s.tot.err.toLocaleString() + "</b> timeouts</span>" +
+      "<span><b>" + s.tot.rej.toLocaleString() + "</b> rejected</span>";
+  }
+  function stateMachine() {
+    var cb = sides.c.cb, st = cb.state, note;
+    if (st === "open") note = "half-open in " + Math.max(0, val("cd") - (now - cb.openedAt)).toFixed(1) + " s";
+    else if (st === "half") note = cb.probe ? "trial call in flight…" : "waiting for a trial call";
+    else note = "window: " + cb.win.filter(function (o) { return !o; }).length + " of " + cb.win.length + " failed";
+    document.getElementById("sm").innerHTML = [["closed", "🟢 Closed"], ["open", "🔴 Open"], ["half", "🟠 Half-open"]].map(function (p) {
+      return "<span class=\"" + p[0] + (p[0] === st ? " on" : "") + "\">" + p[1] + "</span>";
+    }).join("→") + " <em>" + note + "</em>";
+  }
+  function hint() {
+    var n = sides.n, c = sides.c, h, st = c.cb.state;
+    if (!bDown && downSince === null) h = "⚡ B is healthy. Both copies of A use only 2–3 of their 10 threads. Press <b>Take Service B down</b>.";
+    else if (bDown && now - downSince < 1.5) h = "⚡ B just stopped answering. On both sides, orange threads pile up waiting for the timeout. The breaker hasn't seen a failure yet, because no call has <em>finished</em>.";
+    else if (bDown && st === "half") h = "⚡ The open period is over, so the breaker lets <b>one</b> trial call through to test B. B is still down, so it will time out and reopen the breaker.";
+    else if (bDown) h = "⚡ Left: every thread is stuck on B, so <b>" + pct(1 - served(n, "profile")) + "</b> of /profile requests are rejected, though /profile never calls B. The failure spread. Right: the breaker is <b>open</b>, /recommendations gets an instant fallback, and /profile is unaffected. Try a longer timeout to see the initial blip grow.";
+    else if (st !== "closed") h = "⚡ B is back, but the breaker doesn't know yet. It stays open until the timer runs out, then a trial call succeeds and it closes. That built-in delay gives a struggling service time to recover.";
+    else h = "⚡ Both recovered. The breaker closed after one successful trial call. Notice how many timeouts each side paid in total.";
+    document.getElementById("hint").innerHTML = h;
+  }
+
+  var lastT = null, acc = 0;
+  function tick(t) {
+    if (lastT !== null) acc += Math.min(0.1, (t - lastT) / 1000);
+    lastT = t;
+    while (acc >= DT) { step(); acc -= DT; }
+    chart(); panel("n"); panel("c"); stateMachine(); hint();
+    document.getElementById("bstate").innerHTML = bDown ? "Service B: <b style=\"color:var(--bad)\">down (hanging)</b>" : "Service B: <b style=\"color:var(--good)\">healthy</b>";
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById("b").onclick = function () {
+    bDown = !bDown; if (bDown) downSince = now;
+    this.textContent = bDown ? "🩹 Heal Service B" : "💥 Take Service B down";
+  };
+  document.getElementById("reset").onclick = reset;
+  function labels() {
+    document.getElementById("tov").textContent = val("to") + " ms";
+    document.getElementById("thv").textContent = val("th") + "%";
+    document.getElementById("cdv").textContent = val("cd") + " s";
+  }
+  ["to", "th", "cd"].forEach(function (id) { document.getElementById(id).addEventListener("input", labels); });
+  labels(); reset(); requestAnimationFrame(tick);
+})();
+</script>
