@@ -112,5 +112,9 @@ window.SITE = {
       blurb: "Crash, scale and replace instances whose addresses keep changing — a hardcoded client goes blind while a registry fed by heartbeats keeps up." },
     { path: "circuitbreaker.html", title: "Circuit Breaker", emoji: "⚡", group: "System Design",
       blurb: "Take a dependency down and watch stuck threads cascade into an outage — then see a breaker trip, fail fast with a fallback, and probe its way back to closed." },
+    { path: "eventdriven.html", title: "Event-Driven Architecture", emoji: "📣", group: "System Design",
+      blurb: "Publish OrderPlaced to a log and let consumers read at their own pace — switch one off and orders keep flowing while its backlog waits, then add a service that replays history." },
+    { path: "saga.html", title: "Saga Pattern", emoji: "🔁", group: "System Design",
+      blurb: "A transaction across four services with no shared database — make a step fail and watch compensating transactions undo the rest, via an orchestrator or by events." },
   ],
 };
