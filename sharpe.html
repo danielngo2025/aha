@@ -117,7 +117,7 @@
 
   function axes(g, W, H, L, T, ph, pw, label) {
     g.clearRect(0, 0, W, H); g.font = "11px system-ui"; g.fillStyle = "#616161"; g.textAlign = "center";
-    for (var y = 0; y <= 10; y += 2) g.fillText(label ? "yr " + y : "", L + y / 10 * pw, H - 5);
+    for (var y = 0; y <= 10; y += 2) { g.textAlign = y === 10 ? "right" : "center"; g.fillText(label ? "yr " + y : "", L + y / 10 * pw, H - 5); }
   }
   function drawEq(res) {
     var cv = document.getElementById("eq"), g = cv.getContext("2d"), W = cv.width, H = cv.height, L = 52, R = 10, T = 12, B = 22, pw = W - L - R, ph = H - T - B;
