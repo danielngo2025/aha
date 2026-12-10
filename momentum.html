@@ -1,0 +1,172 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Momentum vs Mean Reversion · Aha Lab</title>
+<meta name="description" content="Momentum vs mean reversion, made visual — dial a market from trending to choppy and watch the trend follower and the contrarian swap places.">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🏄</text></svg>">
+<style>
+  canvas{width:100%;background:#f5f5f5;border:1px solid var(--line);border-radius:12px;display:block}
+  .metrics{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0 0}
+  .metric{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:120px}
+  .metric .v{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+  .metric .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px}
+  .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+  .fld input[type=range]{width:100%;accent-color:var(--accent)}
+  .fld b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .hintbox{background:linear-gradient(180deg,#e3f2fd,#ffffff);border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-top:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:4px}
+  .qc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .qc b{color:var(--ink)} .qc p{margin:4px 0 0;color:var(--muted);font-size:13px}
+</style>
+
+<div id="site-nav"></div>
+
+<main class="page">
+  <h1>🏄 Momentum vs Mean Reversion: ride the wave or fade it?</h1>
+  <p class="lede">The two oldest ideas in trading point in opposite directions. <b>Momentum</b> says what went up keeps
+    going up, so buy strength. <b>Mean reversion</b> says what stretched too far snaps back, so buy weakness. Both
+    make money, but in different kinds of markets. Drag the regime dial and watch the two traders swap places on the
+    same price chart.</p>
+
+  <div class="card">
+    <canvas id="price" width="720" height="200"></canvas>
+    <canvas id="eq" width="720" height="220" style="margin-top:10px"></canvas>
+    <div class="metrics">
+      <div class="metric"><div class="v" id="m-mo" style="color:#2e7d32">—</div><div class="k">Momentum Sharpe</div></div>
+      <div class="metric"><div class="v" id="m-mr" style="color:#7b1fa2">—</div><div class="k">Mean-reversion Sharpe</div></div>
+      <div class="metric"><div class="v" id="m-bh">—</div><div class="k">Buy &amp; hold Sharpe</div></div>
+    </div>
+    <div class="controls">
+      <label class="fld">Market regime: <b id="av">random walk</b><input type="range" id="a" min="-100" max="100" step="5" value="0"></label>
+      <label class="fld">Lookback window = <b id="lv">20 days</b><input type="range" id="l" min="5" max="60" step="1" value="20"></label>
+    </div>
+    <div class="btns"><button id="new">🎲 New market</button></div>
+    <div class="hintbox" id="hint"></div>
+  </div>
+
+  <h2>Who wins in which market (average of 12 markets per regime)</h2>
+  <div class="card">
+    <canvas id="sweep" width="720" height="240"></canvas>
+    <p class="muted" style="margin:10px 0 0">The two strategies are mirror images: a market that pays one, charges the other.
+      In the middle, a pure random walk, neither has an edge. The real question in trading is never "which strategy is best?"
+      but "what kind of market am I in, and will it stay that way?"</p>
+  </div>
+
+  <h2>The rules</h2>
+  <div class="card">
+    <div class="cards">
+      <div class="qc"><b>Momentum (trend following)</b><p>If the price is higher than it was N days ago, go long; otherwise go short. Works when news seeps in slowly and trends persist: commodities, currencies, crises.</p></div>
+      <div class="qc"><b>Mean reversion (contrarian)</b><p>If the price sits above its N-day average, go short; below it, go long. Works when prices wobble around a fair value: liquidity-driven noise, pairs and spreads.</p></div>
+      <div class="qc"><b>Lookback matters</b><p>Real markets mix the two: short horizons often revert (a few days), medium horizons trend (3–12 months), long horizons revert again (years). The same rule can flip sign just by changing N.</p></div>
+      <div class="qc"><b>Regimes shift</b><p>A strategy that worked for five years can stop overnight when the market changes character. Diversifying across both styles, and sizing small, is how practitioners survive the switch.</p></div>
+    </div>
+    <p class="muted" style="margin:12px 0 0">Prices are simulated: a slow-wandering drift creates trends, and a pull toward a fair value
+      creates reversion. Sharpe ratios are annualized, without trading costs. The strategy library in
+      <a href="https://github.com/RitOnchain/awesome-claude-trading" target="_blank" rel="noopener">awesome-claude-trading</a>
+      covers the published versions (time-series momentum, short-term reversal). Educational simulation, not financial advice.</p>
+  </div>
+
+  <footer class="site-foot">
+    <span class="views" data-count-path="self" style="visibility:hidden"></span>
+  </footer>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var N = 1260, a = 0, L = 20, seed = 3;
+  var GREEN = "#2e7d32", PURPLE = "#7b1fa2", GREY = "#9e9e9e";
+
+  function rng(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; var t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function gauss(r) { return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()); }
+
+  // a > 0 adds a persistent drift (trends); a < 0 adds a pull back toward fair value (reversion).
+  function market(regime, sd) {
+    var r = rng(sd), x = 0, d = 0, xs = [0], tr = Math.max(regime, 0), mr = Math.max(-regime, 0);
+    for (var t = 1; t < N; t++) { d = 0.97 * d + 0.0006 * tr * gauss(r); x += d - 0.08 * mr * x + 0.01 * gauss(r); xs.push(x); }
+    return xs;
+  }
+  function backtest(xs) {
+    var mo = [], mr = [], bh = [], sum = 0, t;
+    for (t = 0; t < xs.length - 1; t++) {
+      sum += xs[t]; if (t >= L) sum -= xs[t - L];
+      var r = xs[t + 1] - xs[t];
+      if (t < L) { mo.push(0); mr.push(0); bh.push(r); continue; }
+      mo.push(Math.sign(xs[t] - xs[t - L]) * r);
+      mr.push(-Math.sign(xs[t] - sum / L) * r);
+      bh.push(r);
+    }
+    return { mo: mo, mr: mr, bh: bh };
+  }
+  function sharpe(p) {
+    var m = 0, v = 0, i, n = p.length - L;
+    for (i = L; i < p.length; i++) m += p[i];
+    m /= n;
+    for (i = L; i < p.length; i++) v += (p[i] - m) * (p[i] - m);
+    return v ? m / Math.sqrt(v / (n - 1)) * Math.sqrt(252) : 0;
+  }
+  function cum(p) { var c = [0]; p.forEach(function (v, i) { c.push(c[i] + v); }); return c; }
+
+  function plot(cv, series, opts) {
+    var g = cv.getContext("2d"), W = cv.width, H = cv.height, Lp = 46, R = 10, T = 12, B = 22, pw = W - Lp - R, ph = H - T - B;
+    var lo = Infinity, hi = -Infinity, n = series[0].d.length;
+    series.forEach(function (s) { s.d.forEach(function (v) { lo = Math.min(lo, v); hi = Math.max(hi, v); }); });
+    if (opts.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    var pad = (hi - lo) * 0.08 + 1e-6; lo -= pad; hi += pad;
+    function X(i) { return Lp + i / (n - 1) * pw; }
+    function Y(v) { return T + ph - (v - lo) / (hi - lo) * ph; }
+    g.clearRect(0, 0, W, H);
+    g.font = "11px system-ui"; g.fillStyle = "#616161"; g.textAlign = "right";
+    if (opts.zero) { g.strokeStyle = "#bdbdbd"; g.beginPath(); g.moveTo(Lp, Y(0)); g.lineTo(W - R, Y(0)); g.stroke(); g.fillText("0%", Lp - 6, Y(0) + 4); }
+    g.fillText(opts.fmt(hi), Lp - 6, T + 10); g.fillText(opts.fmt(lo), Lp - 6, T + ph);
+    g.textAlign = "center"; g.fillText(opts.xlabel, Lp + pw / 2, H - 5);
+    series.forEach(function (s, j) {
+      g.strokeStyle = s.c; g.lineWidth = s.w || 2; g.beginPath();
+      s.d.forEach(function (v, i) { if (i === 0) g.moveTo(X(i), Y(v)); else g.lineTo(X(i), Y(v)); });
+      g.stroke();
+      if (s.label) { g.fillStyle = s.c; g.textAlign = "left"; g.fillText("— " + s.label, Lp + 8, T + 12 + j * 14); }
+    });
+    if (opts.mid != null) { g.strokeStyle = "#ff8f00"; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(X(opts.mid), T); g.lineTo(X(opts.mid), T + ph); g.stroke(); g.setLineDash([]); }
+  }
+
+  function render() {
+    var xs = market(a, seed), bt = backtest(xs);
+    plot(document.getElementById("price"), [{ d: xs.map(function (v) { return 100 * Math.exp(v); }), c: "#424242", w: 1.4, label: "price" }],
+      { xlabel: "5 years of daily prices", fmt: function (v) { return "$" + v.toFixed(0); } });
+    plot(document.getElementById("eq"), [
+      { d: cum(bt.mo), c: GREEN, label: "momentum" }, { d: cum(bt.mr), c: PURPLE, label: "mean reversion" }, { d: cum(bt.bh), c: GREY, w: 1.2, label: "buy & hold" }
+    ], { zero: true, xlabel: "cumulative return of each strategy", fmt: function (v) { return (v * 100).toFixed(0) + "%"; } });
+    var smo = sharpe(bt.mo), smr = sharpe(bt.mr);
+    document.getElementById("m-mo").textContent = smo.toFixed(2);
+    document.getElementById("m-mr").textContent = smr.toFixed(2);
+    document.getElementById("m-bh").textContent = sharpe(bt.bh).toFixed(2);
+    var h;
+    if (a >= 0.3) h = "🏄 A <b>trending</b> market: moves keep going, so the trend follower rides them and the contrarian keeps stepping in front of the train. Look for long, smooth runs in the price.";
+    else if (a <= -0.3) h = "🏄 A <b>mean-reverting</b> market: every move gets pulled back toward fair value, so fading extremes pays and chasing them loses. The price looks like it's on a rubber band.";
+    else h = "🏄 Close to a <b>random walk</b>. Neither style has a real edge, and whichever one is ahead on this chart got lucky. Press New market a few times and watch the leader change.";
+    document.getElementById("hint").innerHTML = h;
+  }
+
+  function sweep() {
+    var mos = [], mrs = [], k, i;
+    for (i = 0; i <= 20; i++) {
+      var reg = -1 + i / 10, smo = 0, smr = 0;
+      for (k = 1; k <= 12; k++) { var bt = backtest(market(reg, 1000 + k)); smo += sharpe(bt.mo) / 12; smr += sharpe(bt.mr) / 12; }
+      mos.push(smo); mrs.push(smr);
+    }
+    plot(document.getElementById("sweep"), [{ d: mos, c: GREEN, label: "momentum" }, { d: mrs, c: PURPLE, label: "mean reversion" }],
+      { zero: true, mid: (a + 1) * 10, xlabel: "← mean-reverting        random walk        trending →",
+        fmt: function (v) { return v.toFixed(1); } });
+  }
+
+  function regimeLabel(v) { return v >= 0.3 ? "trending" : v <= -0.3 ? "mean-reverting" : "random walk"; }
+  document.getElementById("a").addEventListener("input", function () { a = +this.value / 100; document.getElementById("av").textContent = regimeLabel(a); render(); sweep(); });
+  document.getElementById("l").addEventListener("input", function () { L = +this.value; document.getElementById("lv").textContent = L + " days"; render(); sweep(); });
+  document.getElementById("new").onclick = function () { seed++; render(); };
+  render(); sweep();
+})();
+</script>

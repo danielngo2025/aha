@@ -8,7 +8,7 @@ page sharing a little CSS/JS for the nav bar, theme, and analytics.
 
 ## Topics
 
-48 topics, grouped as in the nav bar. [`index.html`](index.html) is the homepage: a searchable topic grid with live engagement stats.
+50 topics, grouped as in the nav bar. [`index.html`](index.html) is the homepage: a searchable topic grid with live engagement stats.
 
 ### Games
 
@@ -81,6 +81,8 @@ page sharing a little CSS/JS for the nav bar, theme, and analytics.
 |---|---|---|
 | [`kelly.html`](kelly.html) | 🎰 **Kelly Criterion** | How much to bet when you have an edge — four gamblers bet on the same biased coin flips, and the over-bettor goes broke while Kelly grows fastest. |
 | [`overfitting.html`](overfitting.html) | 📉 **Backtest Overfitting** | Test hundreds of random trading rules on pure noise, crown the best backtest, and watch it fall apart on a hold-out it has never seen. |
+| [`momentum.html`](momentum.html) | 🏄 **Momentum vs Mean Reversion** | Ride the trend or fade it? Dial a market from choppy to trending and watch the trend follower and the contrarian swap places on the same prices. |
+| [`sharpe.html`](sharpe.html) | ⚖️ **Sharpe Ratio & Drawdown** | Two strategies with the same average return — the volatile one compounds slower, sinks deeper and stays underwater for years. |
 
 ### Math & CS
 
