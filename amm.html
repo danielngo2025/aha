@@ -1,0 +1,196 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Automated Market Makers · Aha Lab</title>
+<meta name="description" content="Constant-product AMMs, made visual — trade against an x·y=k pool to feel slippage, then move the outside price and watch an LP's impermanent loss grow.">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🪙</text></svg>">
+<style>
+  canvas{width:100%;background:#f5f5f5;border:1px solid var(--line);border-radius:12px;display:block}
+  .metrics{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0 0}
+  .metric{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:120px}
+  .metric .v{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+  .metric .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+  .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+  .fld input[type=range]{width:100%;accent-color:var(--accent)}
+  .fld b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+  .toggle{display:inline-flex;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .toggle button{border:0;border-radius:0;background:var(--panel2);padding:7px 14px}
+  .toggle button.on{background:var(--accent);color:var(--accent-ink)}
+  .hintbox{background:linear-gradient(180deg,#e3f2fd,#ffffff);border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-top:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:4px}
+  .qc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .qc b{color:var(--ink)} .qc p{margin:4px 0 0;color:var(--muted);font-size:13px}
+</style>
+
+<div id="site-nav"></div>
+
+<main class="page">
+  <h1>🪙 Automated Market Makers: trading against a formula</h1>
+  <p class="lede">On a decentralized exchange there is often no order book and no market maker, only a pool holding two
+    tokens and one rule: the product of the reserves stays constant, <b>x · y = k</b>. Take ETH out and you must put in
+    enough USDC to keep k fixed. That single curve sets the price, the slippage, and the hidden cost paid by the people
+    who supply the liquidity.</p>
+
+  <h2>1 · Swap against the pool</h2>
+  <div class="card">
+    <canvas id="curve" width="720" height="300"></canvas>
+    <div class="metrics">
+      <div class="metric"><div class="v" id="m-spot">—</div><div class="k">Pool price now</div></div>
+      <div class="metric"><div class="v" id="m-exec">—</div><div class="k">Your average price</div></div>
+      <div class="metric"><div class="v" id="m-slip">—</div><div class="k">Slippage + fee</div></div>
+      <div class="metric"><div class="v" id="m-after">—</div><div class="k">Pool price after</div></div>
+    </div>
+    <div class="controls">
+      <label class="fld">Trade size = <b id="tv">10 ETH</b><input type="range" id="t" min="1" max="80" step="1" value="10"></label>
+      <label class="fld">Pool depth = <b id="dv">100 ETH + $200k</b><input type="range" id="d" min="25" max="1000" step="25" value="100"></label>
+    </div>
+    <div class="btns">
+      <div class="toggle" id="side"><button data-s="buy" class="on">Buy ETH</button><button data-s="sell">Sell ETH</button></div>
+      <button id="go">Execute swap</button>
+      <button id="reset">Reset pool</button>
+    </div>
+    <div class="hintbox" id="hint"></div>
+  </div>
+
+  <h2>2 · Be the liquidity provider: impermanent loss</h2>
+  <div class="card">
+    <p class="muted" style="margin:0 0 10px">You deposit 1 ETH + $2,000 USDC into a pool at an ETH price of $2,000. Then the world
+      price moves, and arbitrageurs trade against the pool until its price matches. Compare your share of the pool with
+      simply holding the original 1 ETH + $2,000.</p>
+    <canvas id="il" width="720" height="240"></canvas>
+    <div class="metrics">
+      <div class="metric"><div class="v" id="m-hodl">—</div><div class="k">Just holding</div></div>
+      <div class="metric"><div class="v" id="m-lp">—</div><div class="k">Your LP position</div></div>
+      <div class="metric"><div class="v" id="m-loss" style="color:var(--bad)">—</div><div class="k">Impermanent loss</div></div>
+      <div class="metric"><div class="v" id="m-mix">—</div><div class="k">LP now holds</div></div>
+    </div>
+    <div class="controls">
+      <label class="fld">ETH price moves to <b id="pv">$2,000</b><input type="range" id="p" min="-200" max="200" step="1" value="0"></label>
+    </div>
+  </div>
+
+  <h2>Why it works this way</h2>
+  <div class="card">
+    <div class="cards">
+      <div class="qc"><b>Price = ratio of reserves</b><p>The pool's price is just y / x, the USDC it holds per ETH. Every trade moves along the curve, so buying ETH makes ETH scarcer in the pool and pushes its price up.</p></div>
+      <div class="qc"><b>Slippage scales with size ÷ depth</b><p>Buying 10% of a pool's ETH costs you about 11% above the starting price. A pool ten times deeper turns the same trade into about 1% slippage. Liquidity is what makes a market usable.</p></div>
+      <div class="qc"><b>LPs are always selling the winner</b><p>As ETH rises, arbitrageurs buy it from the pool cheaply, so the LP ends up holding less of what went up and more of what went down. Loss = 2√r / (1 + r) − 1, where r is how far the price moved.</p></div>
+      <div class="qc"><b>"Impermanent", and fees</b><p>If the price returns to where it started, the loss vanishes. LPs accept the risk in exchange for the trading fee (often 0.3%) on every swap, and they profit only when the fees outrun the loss.</p></div>
+    </div>
+    <p class="muted" style="margin:12px 0 0">Uniswap v2-style constant-product pool with a 0.3% fee. Real pools add concentrated liquidity,
+      MEV and gas, all covered in the on-chain chapter of
+      <a href="https://github.com/RitOnchain/awesome-claude-trading" target="_blank" rel="noopener">awesome-claude-trading</a>.
+      Educational simulation, not financial advice.</p>
+  </div>
+
+  <footer class="site-foot">
+    <span class="views" data-count-path="self" style="visibility:hidden"></span>
+  </footer>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var FEE = 0.003, depth = 100, X, Y, size = 10, side = "buy";
+  function reset() { X = depth; Y = depth * 2000; }
+  function money(v) { return "$" + Math.round(v).toLocaleString(); }
+
+  // Returns the USDC paid (buy) or received (sell) for `n` ETH, fee taken on the input token.
+  function quote(n) {
+    var k = X * Y;
+    if (side === "buy") { var nx = X - n; var paid = (k / nx - Y) / (1 - FEE); return { usd: paid, x2: nx, y2: Y + paid * (1 - FEE) }; }
+    var inX = n * (1 - FEE), nx2 = X + inX, got = Y - k / nx2;
+    return { usd: got, x2: nx2, y2: Y - got };
+  }
+
+  var cc = document.getElementById("curve"), g = cc.getContext("2d");
+  function drawCurve(q) {
+    var W = cc.width, H = cc.height, L = 64, R = 12, T = 12, B = 28, pw = W - L - R, ph = H - T - B, k = X * Y;
+    var x0 = X * 0.4, x1 = X * 1.8, y0 = k / x1, y1 = k / x0;
+    function PX(v) { return L + (v - x0) / (x1 - x0) * pw; }
+    function PY(v) { return T + ph - (Math.min(v, y1) - y0) / (y1 - y0) * ph; }
+    g.clearRect(0, 0, W, H); g.font = "11px system-ui"; g.fillStyle = "#616161";
+    g.textAlign = "center"; g.fillText("ETH in pool (x) →", L + pw / 2, H - 6);
+    g.save(); g.translate(14, T + ph / 2); g.rotate(-Math.PI / 2); g.fillText("USDC in pool (y) →", 0, 0); g.restore();
+    g.strokeStyle = "#424242"; g.lineWidth = 2; g.beginPath();
+    for (var i = 0; i <= 200; i++) { var xv = x0 + (x1 - x0) * i / 200; if (i === 0) g.moveTo(PX(xv), PY(k / xv)); else g.lineTo(PX(xv), PY(k / xv)); }
+    g.stroke();
+    g.strokeStyle = side === "buy" ? "#2e7d32" : "#c62828"; g.lineWidth = 3; g.beginPath();
+    var steps = 40;
+    for (i = 0; i <= steps; i++) { var xs = X + (q.x2 - X) * i / steps; if (i === 0) g.moveTo(PX(xs), PY(k / xs)); else g.lineTo(PX(xs), PY(k / xs)); }
+    g.stroke();
+    // tangent = the "no slippage" line at today's price
+    var sp = Y / X; g.strokeStyle = "rgba(255,143,0,1)"; g.setLineDash([5, 4]); g.lineWidth = 2.5; g.beginPath();
+    g.moveTo(PX(q.x2), PY(Y - sp * (q.x2 - X))); g.lineTo(PX(X), PY(Y)); g.stroke(); g.setLineDash([]);
+    dot(X, Y, "#1976d2", "now"); dot(q.x2, q.y2, side === "buy" ? "#2e7d32" : "#c62828", "after");
+    function dot(xv, yv, col, lab) { g.fillStyle = col; g.beginPath(); g.arc(PX(xv), PY(yv), 6, 0, 7); g.fill(); g.textAlign = "left"; g.fillText(lab, PX(xv) + 9, PY(yv) - 6); }
+    g.textAlign = "left"; g.fillStyle = "#ff8f00"; g.fillText("- - - at today's price (no slippage)", L + 8, T + 14);
+    g.fillStyle = "#424242"; g.fillText("— x · y = k", L + 8, T + 28);
+  }
+
+  function renderSwap() {
+    var n = side === "buy" ? Math.min(size, X * 0.95) : size, q = quote(n), sp = Y / X, avg = q.usd / n;
+    drawCurve(q);
+    var slip = side === "buy" ? avg / sp - 1 : 1 - avg / sp;
+    document.getElementById("m-spot").textContent = money(sp);
+    document.getElementById("m-exec").textContent = money(avg);
+    document.getElementById("m-slip").textContent = (slip * 100).toFixed(2) + "%";
+    document.getElementById("m-after").textContent = money(q.y2 / q.x2);
+    var share = n / X * 100;
+    document.getElementById("hint").innerHTML = "🪙 " + (side === "buy" ? "Buying " : "Selling ") + n + " ETH is " + share.toFixed(0) +
+      "% of the pool's ETH, so you " + (side === "buy" ? "pay " : "receive ") + money(q.usd) + " (" + money(avg) + " each instead of " + money(sp) +
+      "). " + (slip > 0.05 ? "That's a huge price impact. Try a deeper pool, or split the trade." : "Make the pool deeper and the curve near the dot gets flatter, so slippage shrinks.");
+  }
+
+  // Impermanent loss for an LP who deposited 1 ETH + 2000 USDC at $2000.
+  var ci = document.getElementById("il"), h = ci.getContext("2d"), P = 2000;
+  function ilOf(r) { return 2 * Math.sqrt(r) / (1 + r) - 1; }
+  function drawIL() {
+    var W = ci.width, H = ci.height, L = 52, R = 12, T = 12, B = 26, pw = W - L - R, ph = H - T - B, lo = -0.22;
+    function PX(lr) { return L + (lr + 2) / 4 * pw; }
+    function PY(v) { return T + Math.max(lo, v) / lo * ph; }
+    h.clearRect(0, 0, W, H); h.font = "11px system-ui"; h.fillStyle = "#616161"; h.textAlign = "center";
+    [0.25, 0.5, 1, 2, 4].forEach(function (m) { h.fillText("$" + (2000 * m).toLocaleString(), PX(Math.log2(m)), H - 8); });
+    h.textAlign = "right"; [0, -0.05, -0.1, -0.15, -0.2].forEach(function (v) {
+      h.strokeStyle = "#e0e0e0"; h.beginPath(); h.moveTo(L, PY(v)); h.lineTo(W - R, PY(v)); h.stroke(); h.fillText(Math.round(v * 100) + "%", L - 6, PY(v) + 4);
+    });
+    h.strokeStyle = "#c62828"; h.lineWidth = 2.2; h.beginPath();
+    for (var i = 0; i <= 200; i++) { var lr = -2 + 4 * i / 200; if (i === 0) h.moveTo(PX(lr), PY(ilOf(Math.pow(2, lr)))); else h.lineTo(PX(lr), PY(ilOf(Math.pow(2, lr)))); }
+    h.stroke();
+    var r = P / 2000; h.fillStyle = "#1976d2"; h.beginPath(); h.arc(PX(Math.log2(r)), PY(ilOf(r)), 6, 0, 7); h.fill();
+    h.fillStyle = "#616161"; h.textAlign = "left"; h.fillText("LP value vs just holding, as the ETH price moves", L + 8, PY(lo) - 6);
+  }
+  function renderIL() {
+    var r = P / 2000, k = 1 * 2000, eth = Math.sqrt(k / P), usd = Math.sqrt(k * P), lp = eth * P + usd, hodl = P + 2000;
+    drawIL();
+    document.getElementById("pv").textContent = money(P);
+    document.getElementById("m-hodl").textContent = money(hodl);
+    document.getElementById("m-lp").textContent = money(lp);
+    document.getElementById("m-loss").textContent = (ilOf(r) * 100).toFixed(1) + "%";
+    document.getElementById("m-mix").textContent = eth.toFixed(2) + " ETH + " + money(usd);
+  }
+
+  document.getElementById("t").addEventListener("input", function () { size = +this.value; document.getElementById("tv").textContent = size + " ETH"; renderSwap(); });
+  document.getElementById("d").addEventListener("input", function () {
+    depth = +this.value; reset();
+    document.getElementById("dv").textContent = depth + " ETH + $" + (depth * 2) + "k"; renderSwap();
+  });
+  document.querySelectorAll("#side button").forEach(function (b) {
+    b.onclick = function () {
+      side = b.dataset.s;
+      document.querySelectorAll("#side button").forEach(function (o) { o.classList.toggle("on", o === b); });
+      renderSwap();
+    };
+  });
+  document.getElementById("go").onclick = function () {
+    var q = quote(side === "buy" ? Math.min(size, X * 0.95) : size); X = q.x2; Y = q.y2; renderSwap();
+  };
+  document.getElementById("reset").onclick = function () { reset(); renderSwap(); };
+  document.getElementById("p").addEventListener("input", function () { P = 2000 * Math.pow(2, +this.value / 100); renderIL(); });
+  reset(); renderSwap(); renderIL();
+})();
+</script>

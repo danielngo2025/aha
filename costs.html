@@ -1,0 +1,170 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Costs Kill Alpha · Aha Lab</title>
+<meta name="description" content="Trading costs, made visual — trade a real signal faster and faster and watch gross profits climb while commissions, spread and slippage turn it into a loser.">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>💸</text></svg>">
+<style>
+  canvas{width:100%;background:#f5f5f5;border:1px solid var(--line);border-radius:12px;display:block}
+  .metrics{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0 0}
+  .metric{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:120px}
+  .metric .v{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+  .metric .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+  .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+  .fld input[type=range]{width:100%;accent-color:var(--accent)}
+  .fld b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .hintbox{background:linear-gradient(180deg,#e3f2fd,#ffffff);border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-top:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:4px}
+  .qc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .qc b{color:var(--ink)} .qc p{margin:4px 0 0;color:var(--muted);font-size:13px}
+</style>
+
+<div id="site-nav"></div>
+
+<main class="page">
+  <h1>💸 Costs Kill Alpha: why trading more can earn less</h1>
+  <p class="lede">You've found a real signal. A fast version of it trades every day; a slow one holds each position for
+    weeks. On paper, faster looks better: more trades means more chances to win, so <b>gross</b> profit climbs. But
+    every trade pays a toll in commission, bid-ask spread and slippage. Slide the holding period and watch the toll
+    take over.</p>
+
+  <div class="card">
+    <canvas id="curve" width="720" height="260"></canvas>
+    <div class="metrics">
+      <div class="metric"><div class="v" id="m-n">—</div><div class="k">Round trips / yr</div></div>
+      <div class="metric"><div class="v" id="m-g" style="color:#1976d2">—</div><div class="k">Gross return / yr</div></div>
+      <div class="metric"><div class="v" id="m-c" style="color:#c62828">—</div><div class="k">Cost drag / yr</div></div>
+      <div class="metric"><div class="v" id="m-net">—</div><div class="k">Net return / yr</div></div>
+      <div class="metric"><div class="v" id="m-s">—</div><div class="k">Net Sharpe</div></div>
+    </div>
+    <div class="controls">
+      <label class="fld">Holding period = <b id="hv">1 day</b><input type="range" id="h" min="0" max="100" step="1" value="0"></label>
+      <label class="fld">Signal skill (IC) = <b id="iv">0.05</b><input type="range" id="ic" min="1" max="15" step="1" value="5"></label>
+      <label class="fld">Cost per trade, each side = <b id="cv">5 bps</b><input type="range" id="c" min="0" max="30" step="1" value="5"></label>
+    </div>
+    <div class="hintbox" id="hint"></div>
+  </div>
+
+  <h2>Three years of actually trading it</h2>
+  <div class="card">
+    <canvas id="eq" width="720" height="220"></canvas>
+    <div class="btns"><button id="new">🎲 New three years</button></div>
+    <p class="muted" style="margin:10px 0 0">Same trades, same luck. The only difference between the two lines is the cost of
+      getting in and out. A gap that looks small per trade adds up across hundreds of trades.</p>
+  </div>
+
+  <h2>Where the money goes</h2>
+  <div class="card">
+    <div class="cards">
+      <div class="qc"><b>The toll on every trade</b><p>Commission (the broker's fee), half the bid-ask spread (you buy at the ask and sell at the bid), and slippage (your own order moves the price). 5 bps per side means 0.10% for each round trip.</p></div>
+      <div class="qc"><b>Fast signals are thin</b><p>The edge of a trade grows with the square root of how long you hold it, but costs are paid in full every time. Halve the holding period and you double the costs but get only about 1.4× the gross profit.</p></div>
+      <div class="qc"><b>The fundamental law</b><p>Sharpe ≈ IC × √(number of independent bets). Before costs, more bets always helps. After costs, there's a sweet spot, marked by the dot on the green curve.</p></div>
+      <div class="qc"><b>Backtests forget the toll</b><p>A backtest without realistic costs is a sales brochure. Always ask: what does it cost to trade, and how much edge is left after costs? That second number is the break-even cost per trade.</p></div>
+    </div>
+    <p class="muted" style="margin:12px 0 0">Model: daily volatility 1.5%; each trade's expected return is IC × volatility × √(holding days),
+      and it pays the cost twice (in and out). The IC is the correlation between your forecast and what actually happens.
+      Inspired by the backtesting pitfalls in
+      <a href="https://github.com/RitOnchain/awesome-claude-trading" target="_blank" rel="noopener">awesome-claude-trading</a>.
+      Educational simulation, not financial advice.</p>
+  </div>
+
+  <footer class="site-foot">
+    <span class="views" data-count-path="self" style="visibility:hidden"></span>
+  </footer>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var SIG = 0.015, HMAX = 250, h = 1, ic = 0.05, c = 0.0005, seed = 21;
+
+  function rng(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; var t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function gauss(r) { return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()); }
+  function sliderToH(i) { return Math.max(1, Math.round(Math.exp(Math.log(HMAX) * i / 100))); }
+
+  function edge(hd) { return ic * SIG * Math.sqrt(hd); }
+  function stats(hd) {
+    var n = 252 / hd, e = edge(hd), gross = n * e, cost = n * 2 * c, net = gross - cost;
+    return { n: n, gross: gross, cost: cost, net: net, sharpe: (e - 2 * c) / (SIG * Math.sqrt(hd)) * Math.sqrt(n) };
+  }
+  function bestH() {
+    var bh = 1, bv = -Infinity;
+    for (var hd = 1; hd <= HMAX; hd++) { var v = stats(hd).net; if (v > bv) { bv = v; bh = hd; } }
+    return bh;
+  }
+  function pc(v) { return (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "%"; }
+
+  function drawCurve() {
+    var cv = document.getElementById("curve"), g = cv.getContext("2d"), W = cv.width, H = cv.height, L = 50, R = 12, T = 14, B = 26, pw = W - L - R, ph = H - T - B;
+    var pts = [], lo = 0, hi = 0, hd;
+    for (hd = 1; hd <= HMAX; hd++) { var s = stats(hd); pts.push(s); hi = Math.max(hi, s.gross); lo = Math.min(lo, s.net); }
+    lo = Math.max(lo, -hi * 1.5) * 1.1; hi *= 1.1;
+    function X(d) { return L + Math.log(d) / Math.log(HMAX) * pw; }
+    function Y(v) { return T + ph - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * ph; }
+    g.clearRect(0, 0, W, H); g.font = "11px system-ui"; g.fillStyle = "#616161";
+    g.fillStyle = "rgba(198,40,40,.06)"; g.fillRect(L, Y(0), pw, T + ph - Y(0));
+    g.strokeStyle = "#9e9e9e"; g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(W - R, Y(0)); g.stroke();
+    g.fillStyle = "#616161"; g.textAlign = "center";
+    [[1, "daily"], [5, "weekly"], [21, "monthly"], [63, "quarterly"], [250, "yearly"]].forEach(function (t) { g.textAlign = t[0] === HMAX ? "right" : "center"; g.fillText(t[1], X(t[0]), H - 8); });
+    g.textAlign = "right"; [lo, 0, hi].forEach(function (v) { g.fillText(pc(v), L - 6, Y(v) + 4); });
+    line(function (s) { return s.gross; }, "#1976d2"); line(function (s) { return s.cost; }, "#c62828"); line(function (s) { return s.net; }, "#2e7d32");
+    function line(f, col) { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); pts.forEach(function (s, i) { if (i === 0) g.moveTo(X(i + 1), Y(f(s))); else g.lineTo(X(i + 1), Y(f(s))); }); g.stroke(); }
+    var b = bestH(), sb = stats(b);
+    if (sb.net > 0) { g.fillStyle = "#2e7d32"; g.beginPath(); g.arc(X(b), Y(sb.net), 5, 0, 7); g.fill(); }
+    g.strokeStyle = "#ff8f00"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(h), T); g.lineTo(X(h), T + ph); g.stroke();
+    g.textAlign = "left"; g.font = "11px system-ui";
+    [["— gross profit", "#1976d2"], ["— trading costs", "#c62828"], ["— net profit", "#2e7d32"]].forEach(function (t, j) { g.fillStyle = t[1]; g.fillText(t[0], W - R - 110, T + 12 + j * 14); });
+  }
+
+  function drawEquity() {
+    var cv = document.getElementById("eq"), g = cv.getContext("2d"), W = cv.width, H = cv.height, L = 50, R = 12, T = 12, B = 22, pw = W - L - R, ph = H - T - B;
+    var r = rng(seed), n = Math.max(3, Math.floor(756 / h)), e = edge(h), sd = SIG * Math.sqrt(h);
+    var gr = [0], nt = [0], lo = 0, hi = 0;
+    for (var i = 0; i < n; i++) {
+      var ret = e + sd * gauss(r);
+      gr.push(gr[i] + ret); nt.push(nt[i] + ret - 2 * c);
+      lo = Math.min(lo, gr[i + 1], nt[i + 1]); hi = Math.max(hi, gr[i + 1], nt[i + 1]);
+    }
+    var pad = (hi - lo) * 0.08 + 0.005; lo -= pad; hi += pad;
+    function X(k) { return L + k / n * pw; }
+    function Y(v) { return T + ph - (v - lo) / (hi - lo) * ph; }
+    g.clearRect(0, 0, W, H); g.font = "11px system-ui"; g.fillStyle = "#616161";
+    g.strokeStyle = "#bdbdbd"; g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(W - R, Y(0)); g.stroke();
+    g.textAlign = "right"; [lo, 0, hi].forEach(function (v) { g.fillText(pc(v), L - 6, Y(v) + 4); });
+    g.textAlign = "center"; g.fillText(n + " trades over 3 years", L + pw / 2, H - 5);
+    [[gr, "#1976d2", "before costs"], [nt, "#2e7d32", "after costs"]].forEach(function (s, j) {
+      g.strokeStyle = s[1]; g.lineWidth = 2; g.beginPath();
+      s[0].forEach(function (v, k) { if (k === 0) g.moveTo(X(k), Y(v)); else g.lineTo(X(k), Y(v)); });
+      g.stroke(); g.fillStyle = s[1]; g.textAlign = "left"; g.fillText("— " + s[2] + ": " + pc(s[0][n]), L + 8, T + 12 + j * 14);
+    });
+  }
+
+  function render() {
+    var s = stats(h), b = bestH(), be = edge(h) / 2;
+    drawCurve(); drawEquity();
+    document.getElementById("m-n").textContent = Math.round(s.n);
+    document.getElementById("m-g").textContent = pc(s.gross);
+    document.getElementById("m-c").textContent = "−" + (s.cost * 100).toFixed(1) + "%";
+    var mn = document.getElementById("m-net"); mn.textContent = pc(s.net); mn.style.color = s.net < 0 ? "var(--bad)" : "var(--good)";
+    document.getElementById("m-s").textContent = s.sharpe.toFixed(2);
+    var hint;
+    if (c === 0) hint = "💸 With free trading, faster is always better: gross and net are the same curve and it keeps rising to the left. Real markets never give you this, so add some cost.";
+    else if (s.net < 0) hint = "💸 The signal is real (gross <b>" + pc(s.gross) + "</b>), but at this speed the toll is bigger than the edge. Each trade earns about " + (edge(h) * 1e4).toFixed(1) +
+      " bps before costs, so the break-even cost is " + (be * 1e4).toFixed(1) + " bps per side and you're paying " + (c * 1e4) + ". Slow down: the best holding period here is about <b>" + b + " days</b>.";
+    else if (Math.abs(h - b) <= Math.max(1, b * 0.2)) hint = "💸 You're near the sweet spot (~" + b + " days). Hold longer and you leave edge unused; trade faster and costs grow faster than profits.";
+    else if (h > b) hint = "💸 Profitable, but you're trading slower than needed. Your break-even cost is " + (be * 1e4).toFixed(1) + " bps, far above what you pay, so you could trade faster (~" + b + " days) and earn more.";
+    else hint = "💸 Still profitable, but costs eat " + Math.round(s.cost / s.gross * 100) + "% of the gross. Holding ~" + b + " days would net more.";
+    document.getElementById("hint").innerHTML = hint;
+  }
+
+  document.getElementById("h").addEventListener("input", function () { h = sliderToH(+this.value); document.getElementById("hv").textContent = h + (h === 1 ? " day" : " days"); render(); });
+  document.getElementById("ic").addEventListener("input", function () { ic = +this.value / 100; document.getElementById("iv").textContent = ic.toFixed(2); render(); });
+  document.getElementById("c").addEventListener("input", function () { c = +this.value / 1e4; document.getElementById("cv").textContent = this.value + " bps"; render(); });
+  document.getElementById("new").onclick = function () { seed++; drawEquity(); };
+  render();
+})();
+</script>
