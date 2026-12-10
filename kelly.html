@@ -139,7 +139,7 @@
       pa.forEach(function (v, i) { if (i === 0) x.moveTo(X(i), Y(v)); else x.lineTo(X(i), Y(v)); });
       x.stroke();
     });
-    x.textAlign = "left";
+    x.textAlign = "left"; x.fillStyle = "rgba(255,255,255,.88)"; x.fillRect(L + 2, T + 2, 210, 64);
     bs.forEach(function (o, j) { x.fillStyle = COLORS[j]; x.fillText("— " + o.name + " (" + Math.round(o.f * 100) + "%): $" + fmt(sim.final[j]), L + 8, T + 14 + j * 15); });
   }
 
