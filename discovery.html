@@ -1,0 +1,230 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Service Discovery · Aha Lab</title>
+<meta name="description" content="Service discovery, made visual — crash, scale and replace instances whose addresses keep changing, and watch a client with a hardcoded address list fall apart while a registry-aware client keeps up through heartbeats.">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>📇</text></svg>">
+<style>
+  canvas{width:100%;background:#f5f5f5;border:1px solid var(--line);border-radius:12px;display:block}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px}
+  .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+  .fld input[type=range]{width:100%;accent-color:var(--accent)}
+  .fld b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+  .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px}
+  .side{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel)}
+  .side h3{margin:0 0 6px;font-size:15px}
+  .stats{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:8px}
+  .stats b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+  .book{font:12px/1.7 var(--font-mono);background:var(--panel2);border-radius:8px;padding:6px 10px;min-height:60px}
+  .book .live{color:var(--good)} .book .dead{color:var(--bad);text-decoration:line-through}
+  .book .miss{color:var(--muted);font-style:italic}
+  .hintbox{background:linear-gradient(180deg,#e3f2fd,#ffffff);border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-top:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:4px}
+  .qc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .qc b{color:var(--ink)} .qc p{margin:4px 0 0;color:var(--muted);font-size:13px}
+</style>
+
+<div id="site-nav"></div>
+
+<main class="page">
+  <h1>📇 Service Discovery — finding services that keep moving</h1>
+  <p class="lede">In the cloud, instances of a service are cattle, not pets. They crash, get replaced, and scale up and
+    down, and every new one comes up at a <b>new IP address and port</b>. A client with a hardcoded address list
+    slowly goes blind. With <b>service discovery</b>, each instance registers itself in a <b>registry</b> and keeps
+    sending heartbeats. If the heartbeats stop for longer than a timeout (the TTL), the registry evicts that instance,
+    and clients ask the registry who is alive. Below, two clients call the same <code>payments</code> instances. Break
+    things and compare.</p>
+
+  <div class="card">
+    <div class="bar">
+      <button id="up" class="primary">＋ Scale up</button>
+      <button id="down">－ Scale down (graceful)</button>
+      <button id="crash">💥 Crash one</button>
+      <label class="chk"><input type="checkbox" id="chaos"> Chaos: random crashes, auto-replaced</label>
+      <button id="reset">↺ Reset</button>
+    </div>
+    <canvas id="cv" width="720" height="250"></canvas>
+    <div class="controls">
+      <label class="fld">Heartbeat TTL (evict after silence) = <b id="tv"></b><input type="range" id="ttl" min="1.5" max="10" step="0.5" value="4"></label>
+    </div>
+    <div class="duo">
+      <div class="side"><h3>📌 Hardcoded client</h3><div class="stats" id="st-h"></div><div class="book" id="bk-h"></div></div>
+      <div class="side"><h3>📇 Registry-aware client</h3><div class="stats" id="st-r"></div><div class="book" id="bk-r"></div></div>
+    </div>
+    <canvas id="chart" width="720" height="160" style="margin-top:14px"></canvas>
+    <div class="hintbox" id="hint"></div>
+  </div>
+
+  <h2>How it works</h2>
+  <div class="card">
+    <div class="cards">
+      <div class="qc"><b>Register + heartbeat</b><p>On startup an instance writes its address into the registry, then renews it every few seconds. Silence for longer than the TTL counts as death, because a crashed process can't announce that it crashed.</p></div>
+      <div class="qc"><b>Graceful vs crash</b><p>An instance that shuts down cleanly deregisters itself, so clients stop calling it at once. After a crash, clients keep getting the dead address until the TTL expires. A shorter TTL shrinks that window but means more heartbeat traffic and more false evictions during network blips.</p></div>
+      <div class="qc"><b>Client- vs server-side</b><p><em>Client-side</em>: the caller queries the registry and picks an instance itself (Eureka + Ribbon). <em>Server-side</em>: the caller hits a load balancer or DNS name that consults the registry for it (Kubernetes Services, AWS ALB).</p></div>
+      <div class="qc"><b>In practice</b><p>On Kubernetes you rarely see this directly. Kubelet health probes play the heartbeat role, and <code>payments.default.svc</code> resolves to whichever pods are ready. Consul, Eureka and etcd do the same job outside Kubernetes.</p></div>
+    </div>
+    <p class="muted" style="margin:12px 0 0">Model note: instances heartbeat every 1 s. Each client sends 10 requests/s, round-robin over the addresses it knows. A request to an address with no live instance fails. Chaos mode crashes a random instance every ~5 s and starts a replacement 2 s later.</p>
+  </div>
+
+  <footer class="site-foot">
+    <span class="views" data-count-path="self" style="visibility:hidden"></span>
+  </footer>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var cv = document.getElementById("cv"), x = cv.getContext("2d"), W = cv.width, H = cv.height;
+  var ch = document.getElementById("chart"), cx = ch.getContext("2d");
+  var BEAT = 1, RPS = 10, MAX_INST = 8, HIST = 60;
+  var now, insts, registry, clients, beats, nextChaos, pending, buckets, lastT;
+
+  function rint(a, b) { return a + (Math.random() * (b - a + 1) | 0); }
+  function addr() { return "10.4." + rint(0, 255) + "." + rint(2, 254) + ":" + rint(30000, 32767); }
+  function ttl() { return +document.getElementById("ttl").value; }
+  function live() { return insts.filter(function (i) { return i.alive; }); }
+  function isLive(a) { return insts.some(function (i) { return i.alive && i.addr === a; }); }
+
+  function spawn() {
+    if (live().length >= MAX_INST) return;
+    var i = { addr: addr(), alive: true, lastBeat: now, diedAt: 0 };
+    insts.push(i); registry[i.addr] = now;
+  }
+  function makeClient(fixed) { return { fixed: fixed, rr: 0, ok: 0, fail: 0, recent: [], acc: 0 }; }
+
+  function reset() {
+    now = 0; insts = []; registry = {}; beats = []; pending = []; buckets = []; nextChaos = 5;
+    for (var k = 0; k < 3; k++) spawn();
+    clients = { h: makeClient(insts.map(function (i) { return i.addr; })), r: makeClient(null) };
+    document.getElementById("chaos").checked = false;
+  }
+
+  function crash(i) { i.alive = false; i.diedAt = now; }
+  function step(dt) {
+    now += dt;
+    live().forEach(function (i) {
+      if (now - i.lastBeat >= BEAT) { i.lastBeat = now; beats.push({ addr: i.addr, t0: now }); registry[i.addr] = now; }
+    });
+    Object.keys(registry).forEach(function (a) { if (now - registry[a] > ttl()) delete registry[a]; });
+    insts = insts.filter(function (i) { return i.alive || now - i.diedAt < 6; });
+    beats = beats.filter(function (b) { return now - b.t0 < 0.5; });
+    if (document.getElementById("chaos").checked && now >= nextChaos) {
+      var l = live(); if (l.length > 1) { crash(l[rint(0, l.length - 1)]); pending.push(now + 2); }
+      nextChaos = now + 4 + Math.random() * 2;
+    }
+    pending = pending.filter(function (t) { if (now >= t) { spawn(); return false; } return true; });
+    ["h", "r"].forEach(function (k) {
+      var c = clients[k], book = c.fixed || Object.keys(registry);
+      c.acc += dt * RPS;
+      while (c.acc >= 1) {
+        c.acc--;
+        var ok = book.length > 0 && isLive(book[c.rr++ % book.length]);
+        if (ok) c.ok++; else c.fail++;
+        c.recent.push({ t: now, ok: ok });
+      }
+      c.recent = c.recent.filter(function (r) { return now - r.t < 3; });
+    });
+    var b = Math.floor(now);
+    if (!buckets.length || buckets[buckets.length - 1].t !== b) buckets.push({ t: b, h: rate(clients.h), r: rate(clients.r) });
+    if (buckets.length > HIST) buckets.shift();
+  }
+  function rate(c) {
+    if (!c.recent.length) return 1;
+    return c.recent.filter(function (r) { return r.ok; }).length / c.recent.length;
+  }
+
+  var REG = { x: 150, y: 125 };
+  function slot(k) { return { x: 400 + (k % 3) * 122, y: 45 + Math.floor(k / 3) * 56 }; }
+  function draw() {
+    x.clearRect(0, 0, W, H);
+    x.fillStyle = "#ffffff"; x.strokeStyle = "#1976d2"; x.lineWidth = 2;
+    x.beginPath(); x.roundRect(REG.x - 95, 20, 190, 200, 10); x.fill(); x.stroke();
+    x.fillStyle = "#212121"; x.font = "bold 13px system-ui"; x.textAlign = "center"; x.fillText("📇 Registry", REG.x, 42);
+    x.font = "11px monospace";
+    Object.keys(registry).slice(0, 12).forEach(function (a, k) {
+      var age = now - registry[a], stale = !isLive(a);
+      x.fillStyle = stale ? "#c62828" : "#2e7d32";
+      x.fillText(a + (stale ? "  " + Math.max(0, ttl() - age).toFixed(1) + "s" : ""), REG.x, 64 + k * 13);
+    });
+    insts.forEach(function (i, k) {
+      var p = slot(k);
+      x.globalAlpha = i.alive ? 1 : 0.45;
+      x.fillStyle = i.alive ? "#ffffff" : "#ffebee"; x.strokeStyle = i.alive ? "#2e7d32" : "#c62828"; x.lineWidth = 1.5;
+      x.beginPath(); x.roundRect(p.x - 58, p.y - 20, 116, 40, 8); x.fill(); x.stroke();
+      x.fillStyle = "#212121"; x.font = "12px system-ui"; x.fillText((i.alive ? "💳 payments" : "💀 crashed"), p.x, p.y - 4);
+      x.font = "10px monospace"; x.fillText(i.addr, p.x, p.y + 11);
+      x.globalAlpha = 1;
+    });
+    beats.forEach(function (b) {
+      var k = insts.findIndex(function (i) { return i.addr === b.addr; }); if (k < 0) return;
+      var p = slot(k), f = (now - b.t0) / 0.5;
+      x.fillStyle = "#e91e63"; x.beginPath(); x.arc(p.x - 58 + (REG.x + 95 - p.x + 58) * f, p.y + (REG.y - p.y) * f, 4, 0, 7); x.fill();
+    });
+    x.fillStyle = "#757575"; x.font = "11px system-ui"; x.textAlign = "left";
+    x.fillText("● heartbeat (every 1 s)", 12, H - 10);
+    x.textAlign = "right"; x.fillText("t = " + now.toFixed(1) + " s", W - 12, H - 10);
+    drawChart(); panels(); hint();
+  }
+
+  function drawChart() {
+    var L = 44, T = 12, PW = ch.width - 60, PH = ch.height - 36;
+    cx.clearRect(0, 0, ch.width, ch.height);
+    cx.strokeStyle = "#e0e0e0"; cx.strokeRect(L, T, PW, PH);
+    cx.fillStyle = "#757575"; cx.font = "11px system-ui"; cx.textAlign = "right";
+    [0, 50, 100].forEach(function (v) { cx.fillText(v + "%", L - 6, T + PH - v / 100 * PH + 4); });
+    cx.textAlign = "center"; cx.fillText("request success rate, last " + HIST + " s", L + PW / 2, ch.height - 6);
+    [["h", "#ff8f00"], ["r", "#1976d2"]].forEach(function (s) {
+      cx.strokeStyle = s[1]; cx.lineWidth = 2.5; cx.beginPath();
+      buckets.forEach(function (b, k) { var px = L + k / (HIST - 1) * PW, py = T + PH - b[s[0]] * PH; k ? cx.lineTo(px, py) : cx.moveTo(px, py); });
+      cx.stroke();
+    });
+    cx.textAlign = "left"; cx.font = "12px system-ui";
+    cx.fillStyle = "#ff8f00"; cx.fillText("■ hardcoded", L + 8, T + 14);
+    cx.fillStyle = "#1976d2"; cx.fillText("■ registry", L + 96, T + 14);
+  }
+
+  function panels() {
+    ["h", "r"].forEach(function (k) {
+      var c = clients[k], book = c.fixed || Object.keys(registry), pct = Math.round(rate(c) * 100);
+      document.getElementById("st-" + k).innerHTML =
+        "<span><b style=\"color:" + (pct < 90 ? "var(--bad)" : "var(--good)") + "\">" + pct + "%</b> success (last 3 s)</span>" +
+        "<span><b>" + c.ok.toLocaleString() + "</b> ok</span><span><b>" + c.fail.toLocaleString() + "</b> failed</span>";
+      var unknown = live().filter(function (i) { return book.indexOf(i.addr) < 0; }).length;
+      document.getElementById("bk-" + k).innerHTML = book.map(function (a) {
+        return "<div class=\"" + (isLive(a) ? "live" : "dead") + "\">" + a + "</div>";
+      }).join("") + (unknown ? "<div class=\"miss\">+ " + unknown + " live instance" + (unknown > 1 ? "s" : "") + " it doesn't know about</div>" : "");
+    });
+  }
+
+  function hint() {
+    var h = clients.h, r = clients.r, hl = rate(h), rl = rate(r), stale = Object.keys(registry).filter(function (a) { return !isLive(a); }).length, msg;
+    if (stale) msg = "📇 The registry still lists <b>" + stale + "</b> crashed instance" + (stale > 1 ? "s" : "") + " (red). It can't tell a crash from a slow heartbeat until the " + ttl() + " s TTL runs out, so the registry client keeps hitting the dead address until then. Try a shorter TTL.";
+    else if (hl < 0.9 && rl >= 0.99) msg = "📇 The hardcoded client is still calling addresses that died, and it ignores the replacements. The registry client already moved on. In the cloud, the address list you deployed with goes stale within hours.";
+    else if (h.fail === 0 && r.fail === 0) msg = "📇 Three instances, both clients happy. Pink dots are heartbeats. Now press <b>Crash one</b>, or turn on <b>Chaos</b>.";
+    else if (live().some(function (i) { return h.fixed.indexOf(i.addr) < 0; })) msg = "📇 New instances came up at new addresses. Only the registry client spreads load onto them; the hardcoded client overloads whatever survivors it still knows.";
+    else msg = "📇 Try <b>Scale down (graceful)</b>: the instance deregisters itself, so the registry client sees no failures at all. A crash has no such courtesy.";
+    document.getElementById("hint").innerHTML = msg;
+  }
+
+  function tick(t) {
+    var dt = lastT == null ? 0 : Math.min(0.1, (t - lastT) / 1000);
+    lastT = t; step(dt); draw(); requestAnimationFrame(tick);
+  }
+
+  document.getElementById("up").onclick = spawn;
+  document.getElementById("down").onclick = function () {
+    var l = live(); if (l.length < 2) return;
+    var i = l[l.length - 1]; delete registry[i.addr]; insts.splice(insts.indexOf(i), 1);
+  };
+  document.getElementById("crash").onclick = function () { var l = live(); if (l.length) crash(l[rint(0, l.length - 1)]); };
+  document.getElementById("reset").onclick = reset;
+  document.getElementById("ttl").addEventListener("input", function () { document.getElementById("tv").textContent = ttl() + " s"; });
+
+  document.getElementById("tv").textContent = ttl() + " s";
+  reset(); requestAnimationFrame(tick);
+})();
+</script>
