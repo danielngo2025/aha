@@ -8,7 +8,7 @@ page sharing a little CSS/JS for the nav bar, theme, and analytics.
 
 ## Topics
 
-50 topics, grouped as in the nav bar. [`index.html`](index.html) is the homepage: a searchable topic grid with live engagement stats.
+52 topics, grouped as in the nav bar. [`index.html`](index.html) is the homepage: a searchable topic grid with live engagement stats.
 
 ### Games
 
@@ -83,6 +83,8 @@ page sharing a little CSS/JS for the nav bar, theme, and analytics.
 | [`overfitting.html`](overfitting.html) | 📉 **Backtest Overfitting** | Test hundreds of random trading rules on pure noise, crown the best backtest, and watch it fall apart on a hold-out it has never seen. |
 | [`momentum.html`](momentum.html) | 🏄 **Momentum vs Mean Reversion** | Ride the trend or fade it? Dial a market from choppy to trending and watch the trend follower and the contrarian swap places on the same prices. |
 | [`sharpe.html`](sharpe.html) | ⚖️ **Sharpe Ratio & Drawdown** | Two strategies with the same average return — the volatile one compounds slower, sinks deeper and stays underwater for years. |
+| [`costs.html`](costs.html) | 💸 **Costs Kill Alpha** | Trade a real signal faster and faster — gross profit climbs while commission, spread and slippage quietly turn it into a loser. |
+| [`amm.html`](amm.html) | 🪙 **Automated Market Makers** | Trade against an x·y=k pool to feel slippage, then move the outside price and watch a liquidity provider's impermanent loss grow. |
 
 ### Math & CS
 
