@@ -1,0 +1,185 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Event-Driven Architecture · Aha Lab</title>
+<meta name="description" content="Event-driven architecture, made visual — an order service publishes OrderPlaced to a log, consumers read it at their own pace, and taking a consumer down builds a backlog instead of failing orders.">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>📣</text></svg>">
+<style>
+  canvas{width:100%;background:#f5f5f5;border:1px solid var(--line);border-radius:12px;display:block}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px}
+  .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+  .fld input[type=range]{width:100%;accent-color:var(--accent)}
+  .fld b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .cons button.down{background:#ffebee;border-color:var(--bad);color:var(--bad)}
+  .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px}
+  .side{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel)}
+  .side h3{margin:0 0 6px;font-size:15px}
+  .stats{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+  .stats b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+  .hintbox{background:linear-gradient(180deg,#e3f2fd,#ffffff);border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-top:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:4px}
+  .qc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .qc b{color:var(--ink)} .qc p{margin:4px 0 0;color:var(--muted);font-size:13px}
+</style>
+
+<div id="site-nav"></div>
+
+<main class="page">
+  <h1>📣 Event-Driven Architecture — announce facts, don't make calls</h1>
+  <p class="lede">When an order is placed, Payment, Inventory and Email all need to react. With <b>synchronous calls</b>,
+    the Order service calls each one in turn and waits. If any of them is down, the order fails, and adding a new
+    reaction means changing the Order service. With <b>events</b>, the Order service appends one fact,
+    <code>OrderPlaced</code>, to a log in a message broker and moves on. Each consumer reads the log at its own pace and
+    remembers its position (its <em>offset</em>). Turn consumers off below and watch what happens to orders.</p>
+
+  <div class="card">
+    <div class="bar cons" id="cons"></div>
+    <canvas id="cv" width="720" height="300"></canvas>
+    <div class="controls">
+      <label class="fld">Orders per second = <b id="rv"></b><input type="range" id="rate" min="1" max="15" step="1" value="4"></label>
+      <div class="bar" style="margin:0"><button id="add">＋ Add Loyalty service (reads from the start)</button><button id="reset">↺ Reset</button></div>
+    </div>
+    <div class="duo">
+      <div class="side"><h3>📞 Same orders, synchronous calls</h3><div class="stats" id="st-s"></div></div>
+      <div class="side"><h3>📣 Event-driven</h3><div class="stats" id="st-e"></div></div>
+    </div>
+    <div class="hintbox" id="hint"></div>
+  </div>
+
+  <h2>How it works</h2>
+  <div class="card">
+    <div class="cards">
+      <div class="qc"><b>Events are facts</b><p>An event names something that already happened, in the past tense: <code>OrderPlaced</code>, <code>PaymentCaptured</code>. A command (<code>ChargeCard</code>) asks one specific service to act. An event is published for anyone who cares.</p></div>
+      <div class="qc"><b>Temporal decoupling</b><p>Producer and consumer don't need to be up at the same time. The broker holds events until each consumer catches up, which also absorbs traffic spikes a slow consumer couldn't handle live.</p></div>
+      <div class="qc"><b>Log vs queue</b><p>Kafka keeps an ordered, retained log, and each consumer group tracks its own offset, so a new service can replay history. RabbitMQ and SQS deliver each message to a queue and delete it once acknowledged.</p></div>
+      <div class="qc"><b>The costs</b><p>The system becomes <em>eventually consistent</em>: the email may go out seconds after the order. Brokers usually deliver <em>at least once</em>, so consumers must handle duplicates (be idempotent). Following one order across many services needs tracing.</p></div>
+    </div>
+    <p class="muted" style="margin:12px 0 0">Model note: the synchronous version is the same arrivals and outages, calling services one after another. Payment and Inventory each process up to 25 events/s, Email up to 8/s, Loyalty up to 25/s. Publishing to the broker takes 10 ms.</p>
+  </div>
+
+  <footer class="site-foot">
+    <span class="views" data-count-path="self" style="visibility:hidden"></span>
+  </footer>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var cv = document.getElementById("cv"), x = cv.getContext("2d"), W = cv.width, H = cv.height;
+  var DEFS = [
+    { key: "pay", name: "💳 Payment", rate: 25, ms: 120, color: "#1976d2" },
+    { key: "inv", name: "📦 Inventory", rate: 25, ms: 60, color: "#2e7d32" },
+    { key: "mail", name: "✉️ Email", rate: 8, ms: 200, color: "#8e24aa" },
+  ];
+  var LOYALTY = { key: "loy", name: "🎁 Loyalty", rate: 25, ms: 80, color: "#ff8f00" };
+  var TAPE = 48, PUBLISH_MS = 10;
+  var now, log, cons, sync, acc, lastT, pulses;
+
+  function makeCons(d) { return { d: d, up: true, offset: 0, work: 0 }; }
+  function reset() {
+    now = 0; log = 0; acc = 0; pulses = [];
+    cons = DEFS.map(makeCons);
+    sync = { ok: 0, fail: 0, redeploys: 0 };
+    document.getElementById("add").disabled = false;
+    buttons();
+  }
+  function buttons() {
+    document.getElementById("cons").innerHTML = cons.map(function (c, k) {
+      return "<button data-k=\"" + k + "\" class=\"" + (c.up ? "" : "down") + "\">" + (c.up ? "⏻ " : "💤 ") + c.d.name + (c.up ? " up" : " down") + "</button>";
+    }).join("");
+  }
+  document.getElementById("cons").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var c = cons[+b.getAttribute("data-k")]; c.up = !c.up; buttons();
+  });
+
+  function step(dt) {
+    now += dt;
+    acc += dt * +document.getElementById("rate").value;
+    while (acc >= 1) {
+      acc--; log++; pulses.push(now);
+      if (cons.every(function (c) { return c.up; })) sync.ok++; else sync.fail++;
+    }
+    cons.forEach(function (c) {
+      if (!c.up) { c.work = 0; return; }
+      c.work += dt * c.d.rate;
+      while (c.work >= 1 && c.offset < log) { c.offset++; c.work--; }
+      if (c.offset >= log) c.work = Math.min(c.work, 1);
+    });
+    pulses = pulses.filter(function (t) { return now - t < 0.4; });
+  }
+
+  var T0 = 150, T1 = 690, TY = 60, CW = (T1 - T0) / TAPE;
+  function tapeX(i) { var first = Math.max(0, log - TAPE); return T0 + (i - first) * CW; }
+  function draw() {
+    x.clearRect(0, 0, W, H);
+    x.fillStyle = "#ffffff"; x.strokeStyle = "#1976d2"; x.lineWidth = 2;
+    x.beginPath(); x.roundRect(14, TY - 22, 104, 44, 8); x.fill(); x.stroke();
+    x.fillStyle = "#212121"; x.font = "13px system-ui"; x.textAlign = "center"; x.fillText("🛒 Order svc", 66, TY + 5);
+    pulses.forEach(function (t) {
+      var f = (now - t) / 0.4; x.fillStyle = "#1976d2"; x.beginPath(); x.arc(118 + (T0 - 118) * f, TY, 5, 0, 7); x.fill();
+    });
+    var first = Math.max(0, log - TAPE), minOff = Math.min.apply(null, cons.map(function (c) { return c.offset; }));
+    for (var i = first; i < log; i++) {
+      x.fillStyle = i < minOff ? "#e0e0e0" : "#bbdefb"; x.strokeStyle = "#ffffff"; x.lineWidth = 1;
+      x.fillRect(tapeX(i), TY - 14, CW, 28); x.strokeRect(tapeX(i), TY - 14, CW, 28);
+    }
+    x.fillStyle = "#757575"; x.font = "11px system-ui"; x.textAlign = "left";
+    x.fillText("📜 broker log: OrderPlaced #" + Math.max(1, first + 1) + " … #" + log + "   (grey = read by everyone)", T0, TY - 22);
+    cons.forEach(function (c, k) {
+      var y = 130 + k * 42, lag = log - c.offset, inView = c.offset >= first;
+      var px = inView ? tapeX(c.offset) : T0, bx = Math.min(Math.max(px, 74), W - 140);
+      x.strokeStyle = c.d.color; x.lineWidth = 2; x.setLineDash(c.up ? [] : [4, 4]);
+      x.beginPath(); x.moveTo(px, TY + 16); x.lineTo(bx, y - 6); x.stroke(); x.setLineDash([]);
+      x.fillStyle = c.d.color; x.beginPath(); x.moveTo(px, TY + 16); x.lineTo(px - 5, TY + 25); x.lineTo(px + 5, TY + 25); x.fill();
+      x.globalAlpha = c.up ? 1 : 0.5;
+      x.fillStyle = "#ffffff"; x.strokeStyle = c.d.color; x.lineWidth = 1.5;
+      x.beginPath(); x.roundRect(bx - 60, y - 6, 120, 30, 7); x.fill(); x.stroke();
+      x.fillStyle = "#212121"; x.font = "12px system-ui"; x.textAlign = "center";
+      x.fillText(c.d.name + (c.up ? "" : " 💤"), bx, y + 13);
+      x.globalAlpha = 1;
+      x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = lag > 5 ? "#c62828" : "#757575";
+      x.fillText((inView ? "" : "◀ ") + "lag " + lag, bx + 66, y + 13);
+    });
+  }
+
+  function panels() {
+    var syncMs = cons.reduce(function (s, c) { return s + c.d.ms; }, 0);
+    var total = sync.ok + sync.fail, lagMax = Math.max.apply(null, cons.map(function (c) { return log - c.offset; }));
+    document.getElementById("st-s").innerHTML =
+      "<span><b style=\"color:" + (sync.fail ? "var(--bad)" : "var(--ink)") + "\">" + sync.fail + "</b> orders failed</span>" +
+      "<span><b>" + syncMs + " ms</b> to place an order</span>" +
+      "<span><b>" + sync.redeploys + "</b> Order svc code changes</span>";
+    document.getElementById("st-e").innerHTML =
+      "<span><b style=\"color:var(--good)\">0</b> orders failed (of " + total + ")</span>" +
+      "<span><b>" + PUBLISH_MS + " ms</b> to place an order</span>" +
+      "<span><b>0</b> Order svc code changes</span>" +
+      "<span><b style=\"color:" + (lagMax > 5 ? "var(--bad)" : "var(--ink)") + "\">" + lagMax + "</b> max lag</span>";
+  }
+
+  function hint() {
+    var down = cons.filter(function (c) { return !c.up; }), rate = +document.getElementById("rate").value;
+    var behind = cons.filter(function (c) { return c.up && log - c.offset > 5; }), loy = cons[3], h;
+    if (down.length) h = "📣 " + down[0].d.name + " is down, yet every order still goes through. Its offset stays put while the log grows, so the backlog waits in the broker. Synchronously, <b>" + sync.fail + "</b> orders would have failed. Turn it back on and watch it catch up.";
+    else if (loy && log - loy.offset > 5) h = "📣 Loyalty joined late and is <b>replaying the whole log</b> from event #1, so it awards points for orders placed before it existed. The Order service didn't change at all; synchronously, it would need a new call and a redeploy.";
+    else if (behind.length) h = "📣 " + behind[0].d.name + " handles only " + behind[0].d.rate + " events/s but " + rate + " orders/s are arriving, so its lag grows even though it's up. The broker absorbs the spike; synchronously, every order would wait on the slowest service.";
+    else if (!sync.fail && !loy) h = "📣 Each consumer's pointer marks the next event it will read. Turn one off with its button, or push orders above 8/s to overwhelm Email.";
+    else h = "📣 All caught up. Every consumer eventually saw every order, even though they were never all running at the same moment.";
+    document.getElementById("hint").innerHTML = h;
+  }
+
+  function tick(t) {
+    if (lastT != null) step(Math.min(0.1, (t - lastT) / 1000));
+    lastT = t; draw(); panels(); hint(); requestAnimationFrame(tick);
+  }
+
+  document.getElementById("add").onclick = function () { cons.push(makeCons(LOYALTY)); sync.redeploys++; this.disabled = true; buttons(); };
+  document.getElementById("reset").onclick = reset;
+  document.getElementById("rate").addEventListener("input", function () { document.getElementById("rv").textContent = this.value; });
+  document.getElementById("rv").textContent = document.getElementById("rate").value;
+  reset(); requestAnimationFrame(tick);
+})();
+</script>
