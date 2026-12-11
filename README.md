@@ -8,7 +8,7 @@ page sharing a little CSS/JS for the nav bar, theme, and analytics.
 
 ## Topics
 
-46 topics, grouped as in the nav bar. [`index.html`](index.html) is the homepage: a searchable topic grid with live engagement stats.
+48 topics, grouped as in the nav bar. [`index.html`](index.html) is the homepage: a searchable topic grid with live engagement stats.
 
 ### Games
 
@@ -74,6 +74,13 @@ page sharing a little CSS/JS for the nav bar, theme, and analytics.
 |---|---|---|
 | [`gametheory.html`](gametheory.html) | 🤝 **Game Theory** | The Prisoner's Dilemma — play against classic strategies, then run Axelrod's tournament and watch the ruthless defector win every duel yet lose the war. |
 | [`blackscholes.html`](blackscholes.html) | 💹 **Black-Scholes** | Pricing a stock option — drag spot, strike, volatility, time and rate to see the fair price and watch time value melt into the payoff as expiry nears. |
+
+### Quant Trading
+
+| Page | Topic | What you can do |
+|---|---|---|
+| [`kelly.html`](kelly.html) | 🎰 **Kelly Criterion** | How much to bet when you have an edge — four gamblers bet on the same biased coin flips, and the over-bettor goes broke while Kelly grows fastest. |
+| [`overfitting.html`](overfitting.html) | 📉 **Backtest Overfitting** | Test hundreds of random trading rules on pure noise, crown the best backtest, and watch it fall apart on a hold-out it has never seen. |
 
 ### Math & CS
 
