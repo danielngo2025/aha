@@ -1,0 +1,200 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sharpe Ratio &amp; Drawdown · Aha Lab</title>
+<meta name="description" content="Sharpe ratio and drawdown, made visual — two strategies with the same average return but different volatility, and why the wild one ends up poorer and deeper underwater.">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>⚖️</text></svg>">
+<style>
+  canvas{width:100%;background:#f5f5f5;border:1px solid var(--line);border-radius:12px;display:block}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+  .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+  .fld input[type=range]{width:100%;accent-color:var(--accent)}
+  .fld b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .hintbox{background:linear-gradient(180deg,#e3f2fd,#ffffff);border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-top:14px}
+  table.res{border-collapse:collapse;width:100%;margin-top:12px;font-variant-numeric:tabular-nums}
+  table.res th,table.res td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:right}
+  table.res th:first-child,table.res td:first-child{text-align:left}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+  .big{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:4px}
+  .qc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .qc b{color:var(--ink)} .qc p{margin:4px 0 0;color:var(--muted);font-size:13px}
+</style>
+
+<div id="site-nav"></div>
+
+<main class="page">
+  <h1>⚖️ Sharpe Ratio &amp; Drawdown: same return, different life</h1>
+  <p class="lede">Two strategies earn the <b>same average return</b> each day. One is calm, one is wild. Over ten years,
+    which one leaves you richer? Most people guess "the same". It isn't even close: volatility quietly eats compound
+    growth, and big drawdowns take years to climb out of. The Sharpe ratio (return per unit of risk) is how quants
+    tell the two apart before the money is lost.</p>
+
+  <div class="card">
+    <canvas id="eq" width="720" height="260"></canvas>
+    <canvas id="dd" width="720" height="150" style="margin-top:10px"></canvas>
+    <table class="res">
+      <thead><tr><th>Strategy</th><th>Avg return / yr</th><th>Volatility</th><th>Sharpe</th><th>Actual growth (CAGR)</th><th>$1 became</th><th>Max drawdown</th><th>Longest underwater</th></tr></thead>
+      <tbody id="tb"></tbody>
+    </table>
+    <div class="controls">
+      <label class="fld">Average return (both) = <b id="mv">12%</b> / yr<input type="range" id="mu" min="0" max="30" step="1" value="12"></label>
+      <label class="fld">Calm strategy volatility = <b id="av">10%</b><input type="range" id="va" min="2" max="60" step="1" value="10"></label>
+      <label class="fld">Wild strategy volatility = <b id="bv">40%</b><input type="range" id="vb" min="2" max="80" step="1" value="40"></label>
+    </div>
+    <div class="btns">
+      <button id="new">🎲 New decade</button>
+      <button id="many">Live 1,000 decades</button>
+    </div>
+    <table class="res" id="mc" hidden>
+      <thead><tr><th>Over 1,000 decades</th><th>Median CAGR</th><th>Median max drawdown</th><th>Chance of a 50%+ drawdown</th><th>Chance of losing money</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="hintbox" id="hint"></div>
+  </div>
+
+  <h2>The drawdown trap</h2>
+  <div class="card">
+    <label class="fld">If you lose <b id="lv">50%</b><input type="range" id="loss" min="5" max="95" step="5" value="50"></label>
+    <p style="margin:10px 0 0">…you need a gain of <span class="big" id="gain">+100%</span> just to get back to where you started.</p>
+    <p class="muted" style="margin:6px 0 0">Losses and gains are not symmetric: recovering from a loss L takes a gain of L / (1 − L).
+      A 10% loss needs 11%, a 50% loss needs 100%, and a 90% loss needs 900%. That is why risk managers obsess over the
+      worst drawdown, not the average.</p>
+  </div>
+
+  <h2>What to take away</h2>
+  <div class="card">
+    <div class="cards">
+      <div class="qc"><b>Sharpe = return ÷ volatility</b><p>Annual excess return divided by annual standard deviation (here the risk-free rate is taken as 0). Above 1 is good for a single strategy; above 2 sustained for years is rare and worth suspecting.</p></div>
+      <div class="qc"><b>Volatility drag</b><p>Compound growth is roughly <em>average return − volatility² / 2</em>. At 40% volatility that drag is 8% a year, two-thirds of a 12% average return.</p></div>
+      <div class="qc"><b>Leverage turns Sharpe into return</b><p>A high-Sharpe calm strategy can be levered up to the same return as the wild one, with smaller drawdowns. That's why professionals rank strategies by Sharpe, not raw return.</p></div>
+      <div class="qc"><b>Time underwater hurts</b><p>The red chart shows how far below its previous peak each strategy sits. Years spent underwater are years in which investors give up and pull their money, often right at the bottom.</p></div>
+    </div>
+    <p class="muted" style="margin:12px 0 0">Daily returns are normally distributed with the chosen average and volatility, and both strategies
+      share the same random shocks. Real markets have fatter tails, so real drawdowns are worse. The backtesting metrics chapter of
+      <a href="https://github.com/RitOnchain/awesome-claude-trading" target="_blank" rel="noopener">awesome-claude-trading</a>
+      lists the other numbers worth tracking. Educational simulation, not financial advice.</p>
+  </div>
+
+  <footer class="site-foot">
+    <span class="views" data-count-path="self" style="visibility:hidden"></span>
+  </footer>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var DAYS = 2520, mu = 0.12, vols = [0.10, 0.40], seed = 5;
+  var COLORS = ["#1976d2", "#c62828"], NAMES = ["Calm", "Wild"];
+
+  function rng(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; var t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function gauss(r) { return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()); }
+
+  // Both strategies share one shock series, so only volatility differs.
+  function simulate(sd, keepPaths) {
+    var r = rng(sd), w = [1, 1], peak = [1, 1], mdd = [0, 0], under = [0, 0], longest = [0, 0];
+    var paths = [[1], [1]], dds = [[0], [0]], sum = [0, 0], sq = [0, 0];
+    for (var t = 0; t < DAYS; t++) {
+      var e = gauss(r);
+      for (var j = 0; j < 2; j++) {
+        var ret = mu / 252 + vols[j] / Math.sqrt(252) * e;
+        w[j] *= Math.max(1 + ret, 0.01); sum[j] += ret; sq[j] += ret * ret;
+        if (w[j] > peak[j]) { peak[j] = w[j]; under[j] = 0; } else under[j]++;
+        longest[j] = Math.max(longest[j], under[j]);
+        var d = w[j] / peak[j] - 1; mdd[j] = Math.min(mdd[j], d);
+        if (keepPaths) { paths[j].push(w[j]); dds[j].push(d); }
+      }
+    }
+    return [0, 1].map(function (j) {
+      var m = sum[j] / DAYS, sdv = Math.sqrt(sq[j] / DAYS - m * m);
+      return { final: w[j], cagr: Math.pow(w[j], 252 / DAYS) - 1, avg: m * 252, vol: sdv * Math.sqrt(252), sharpe: m / sdv * Math.sqrt(252),
+        mdd: mdd[j], longest: longest[j] / 252, path: paths[j], dd: dds[j] };
+    });
+  }
+
+  function axes(g, W, H, L, T, ph, pw, label) {
+    g.clearRect(0, 0, W, H); g.font = "11px system-ui"; g.fillStyle = "#616161"; g.textAlign = "center";
+    for (var y = 0; y <= 10; y += 2) { g.textAlign = y === 10 ? "right" : "center"; g.fillText(label ? "yr " + y : "", L + y / 10 * pw, H - 5); }
+  }
+  function drawEq(res) {
+    var cv = document.getElementById("eq"), g = cv.getContext("2d"), W = cv.width, H = cv.height, L = 52, R = 10, T = 12, B = 22, pw = W - L - R, ph = H - T - B;
+    var lo = 0, hi = 0;
+    res.forEach(function (s) { s.path.forEach(function (v) { var l = Math.log10(v); lo = Math.min(lo, l); hi = Math.max(hi, l); }); });
+    lo -= 0.05; hi += 0.05;
+    function X(i) { return L + i / DAYS * pw; }
+    function Y(v) { return T + ph - (Math.log10(v) - lo) / (hi - lo) * ph; }
+    axes(g, W, H, L, T, ph, pw, true);
+    g.textAlign = "right";
+    [0.25, 0.5, 1, 2, 4, 8, 16].forEach(function (v) {
+      var l = Math.log10(v); if (l < lo || l > hi) return;
+      g.strokeStyle = v === 1 ? "#9e9e9e" : "#e0e0e0"; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke();
+      g.fillText("$" + v, L - 6, Y(v) + 4);
+    });
+    res.forEach(function (s, j) {
+      g.strokeStyle = COLORS[j]; g.lineWidth = 1.8; g.beginPath();
+      s.path.forEach(function (v, i) { if (i % 2) return; if (i === 0) g.moveTo(X(i), Y(v)); else g.lineTo(X(i), Y(v)); });
+      g.stroke();
+      g.fillStyle = COLORS[j]; g.textAlign = "left"; g.fillText("— " + NAMES[j] + " (" + Math.round(vols[j] * 100) + "% vol)", L + 8, T + 12 + j * 14);
+    });
+  }
+  function drawDD(res) {
+    var cv = document.getElementById("dd"), g = cv.getContext("2d"), W = cv.width, H = cv.height, L = 52, R = 10, T = 8, B = 20, pw = W - L - R, ph = H - T - B;
+    var lo = Math.min(-0.1, res[0].mdd, res[1].mdd);
+    function X(i) { return L + i / DAYS * pw; }
+    function Y(v) { return T + v / lo * ph; }
+    axes(g, W, H, L, T, ph, pw, false);
+    g.textAlign = "right"; g.fillText("0%", L - 6, Y(0) + 8); g.fillText(Math.round(lo * 100) + "%", L - 6, Y(lo));
+    [1, 0].forEach(function (j) {
+      g.fillStyle = j ? "rgba(198,40,40,.35)" : "rgba(25,118,210,.45)"; g.beginPath(); g.moveTo(X(0), Y(0));
+      res[j].dd.forEach(function (v, i) { if (i % 2 === 0) g.lineTo(X(i), Y(v)); });
+      g.lineTo(X(DAYS), Y(0)); g.closePath(); g.fill();
+    });
+    g.fillStyle = "#616161"; g.textAlign = "left"; g.fillText("drawdown: how far below the previous peak", L + 8, H - 5);
+  }
+
+  function pc(v) { return (v * 100).toFixed(1) + "%"; }
+  function render() {
+    var res = simulate(seed, true);
+    drawEq(res); drawDD(res);
+    document.getElementById("tb").innerHTML = res.map(function (s, j) {
+      return "<tr><td><span class='sw' style='background:" + COLORS[j] + "'></span>" + NAMES[j] + "</td><td>" + pc(s.avg) + "</td><td>" + pc(s.vol) +
+        "</td><td>" + s.sharpe.toFixed(2) + "</td><td>" + pc(s.cagr) + "</td><td>$" + s.final.toFixed(2) + "</td><td>" + pc(s.mdd) + "</td><td>" + s.longest.toFixed(1) + " yrs</td></tr>";
+    }).join("");
+    var drag = [0, 1].map(function (j) { return mu - vols[j] * vols[j] / 2; });
+    var h = "⚖️ Same average return, but expected compound growth is about <b>" + pc(drag[0]) + "</b> for Calm and <b>" + pc(drag[1]) +
+      "</b> for Wild: volatility² / 2 is subtracted every year. ";
+    h += drag[1] <= 0 ? "At this volatility the wild strategy is expected to <b>lose money</b> despite a positive average return."
+      : "Watch the red drawdown chart: the wild strategy spends years underwater.";
+    document.getElementById("hint").innerHTML = h;
+    document.getElementById("mc").hidden = true;
+  }
+  function runMany() {
+    var all = [[], []];
+    for (var k = 0; k < 1000; k++) { var res = simulate(9000 + k, false); all[0].push(res[0]); all[1].push(res[1]); }
+    function med(a, f) { var v = a.map(f).sort(function (x, y) { return x - y; }); return v[v.length >> 1]; }
+    function frac(a, f) { return Math.round(a.filter(f).length / a.length * 100) + "%"; }
+    var tb = document.getElementById("mc"); tb.hidden = false;
+    tb.querySelector("tbody").innerHTML = all.map(function (a, j) {
+      return "<tr><td><span class='sw' style='background:" + COLORS[j] + "'></span>" + NAMES[j] + "</td><td>" + pc(med(a, function (s) { return s.cagr; })) +
+        "</td><td>" + pc(med(a, function (s) { return s.mdd; })) + "</td><td>" + frac(a, function (s) { return s.mdd <= -0.5; }) +
+        "</td><td>" + frac(a, function (s) { return s.final < 1; }) + "</td></tr>";
+    }).join("");
+  }
+
+  function bind(id, fn) { document.getElementById(id).addEventListener("input", function () { fn(+this.value); render(); }); }
+  bind("mu", function (v) { mu = v / 100; document.getElementById("mv").textContent = v + "%"; });
+  bind("va", function (v) { vols[0] = v / 100; document.getElementById("av").textContent = v + "%"; });
+  bind("vb", function (v) { vols[1] = v / 100; document.getElementById("bv").textContent = v + "%"; });
+  document.getElementById("new").onclick = function () { seed++; render(); };
+  document.getElementById("many").onclick = runMany;
+  document.getElementById("loss").addEventListener("input", function () {
+    var l = +this.value / 100;
+    document.getElementById("lv").textContent = this.value + "%";
+    document.getElementById("gain").textContent = "+" + Math.round(l / (1 - l) * 100) + "%";
+  });
+  render();
+})();
+</script>
